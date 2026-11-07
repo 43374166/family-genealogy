@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { Button, Input, TextArea, Toast } from '@douyinfe/semi-ui';
-import { SafeSelect as Select } from '@/components/SafeSelect';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Button, Input, Toast } from '@douyinfe/semi-ui';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -14,22 +13,19 @@ import {
   IconSave,
 } from '@douyinfe/semi-icons';
 import { PageHeader } from '@/components/PageHeader';
-import { useAsync } from '@/hooks/useAsync';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAppSelector } from '@/store/hooks';
-import { personsApi } from '@/api/persons';
-import { familyApi } from '@/api/family';
 import {
   COVER_OPTIONS,
+  DEFAULT_BOOK_DESIGN,
   LAYOUT_OPTIONS,
-  bookGenerations,
-  bookPeoplePerPage,
-  coverOption,
   formBookPages,
   layoutOption,
   loadBooks,
   newBook,
+  resolvedCover,
   saveBooks,
+  type CoverPattern,
   type BookProject,
   type BookWritingSection,
 } from './bookModel';
@@ -50,23 +46,24 @@ const SECTION_META: Record<StudioSection, { title: string; eyebrow: string; desc
   layout: {
     title: '排版设计',
     eyebrow: 'BOOK LAYOUT',
-    description: '选择内页母版和字号密度，谱书会按版式自动分页。',
+    description: '选择内页母版，自己调字号、行距和页边距，只排你写的正文。',
   },
   pages: {
     title: '页内设计',
     eyebrow: 'PAGE DESIGN',
-    description: '决定序、世系图、人物页和谱成页的取舍，并检查每一页的版面。',
+    description: '设置扉页、页眉页脚、页码和竖线；只排版你自己写的内容。',
   },
   write: {
     title: '谱书书写',
     eyebrow: 'BOOK WRITING',
-    description: '自己写谱序、世系源流、家训和后记，也可以插入现有家族内容。竖排时从左往右成列。',
+    description: '完全由你自己书写，不自动带入族谱树或人物资料。竖排时从左往右成列。',
   },
 };
 
-const STEPS = ['封面选择', '版式设计', '编辑内容', '制作成谱书'];
+const STEPS = ['封面选择', '版式设计', '书名信息', '制作成谱书'];
 
 export default function BooksPage() {
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const section: StudioSection = pathname.endsWith('/cover')
     ? 'cover'
@@ -81,14 +78,6 @@ export default function BooksPage() {
   const familyId = auth.family?.id ?? '';
   const familyName = auth.family?.name ?? '家族';
   const surname = auth.family?.surname ?? '';
-  const query = useAsync(
-    async () => {
-      const [tree, branches] = await Promise.all([personsApi.getTree(), familyApi.listBranches()]);
-      return { tree, branches: branches.items };
-    },
-    [familyId],
-    { enabled: Boolean(familyId) },
-  );
   const [books, setBooks] = useState<BookProject[]>(() =>
     familyId ? loadBooks(familyId) : [],
   );
@@ -107,14 +96,14 @@ export default function BooksPage() {
     if (familyId) saveBooks(familyId, books);
   }, [books, familyId]);
 
-  const generations = useMemo(() => bookGenerations(query.data?.tree ?? null), [query.data]);
   const selected = useMemo(
     () => books.find((book) => book.id === selectedId) ?? books[0] ?? null,
     [books, selectedId],
   );
+  const currentCover = selected ? resolvedCover(selected) : null;
   const pages = useMemo(
-    () => (selected ? formBookPages(selected, query.data?.tree ?? null) : []),
-    [query.data?.tree, selected],
+    () => (selected ? formBookPages(selected) : []),
+    [selected],
   );
   const activeSection = useMemo(
     () =>
@@ -146,8 +135,6 @@ export default function BooksPage() {
 
   const startCreate = () => {
     const draft = newBook(familyId, familyName, surname);
-    draft.fromGeneration = generations[0] ?? 1;
-    draft.toGeneration = generations[generations.length - 1] ?? draft.fromGeneration;
     setEditor(draft);
     setStep(0);
   };
@@ -201,6 +188,36 @@ export default function BooksPage() {
     persist({ ...selected, ...patch });
   };
 
+  const updateCoverPalette = (patch: Partial<BookProject['design']['coverPalette']>) => {
+    if (!selected) return;
+    updateSelected({
+      design: {
+        ...selected.design,
+        coverPalette: { ...selected.design.coverPalette, ...patch },
+      },
+    });
+  };
+
+  const updateLayoutStyle = (patch: Partial<BookProject['design']['layout']>) => {
+    if (!selected) return;
+    updateSelected({
+      design: {
+        ...selected.design,
+        layout: { ...selected.design.layout, ...patch },
+      },
+    });
+  };
+
+  const updatePageStyle = (patch: Partial<BookProject['design']['page']>) => {
+    if (!selected) return;
+    updateSelected({
+      design: {
+        ...selected.design,
+        page: { ...selected.design.page, ...patch },
+      },
+    });
+  };
+
   const updateWriting = (next: BookWritingSection[]) => {
     updateSelected({ writing: next });
   };
@@ -228,45 +245,6 @@ export default function BooksPage() {
     );
   };
 
-  const insertExisting = (kind: 'family' | 'generations' | 'people') => {
-    if (!activeSection || !query.data?.tree) return;
-    const tree = query.data.tree;
-    let text = '';
-    if (kind === 'family') {
-      text = `${familyName}，${auth.family?.region || '世代聚居'}。${auth.family?.description || '家族世系绵延，家风相承。'}`;
-    } else if (kind === 'generations') {
-      text = generations
-        .map((generation) => {
-          const names = tree.persons
-            .filter((person) => person.generationNo === generation)
-            .map((person) => person.fullName);
-          return `第${generation}世：${names.join('、')}。`;
-        })
-        .join('\n');
-    } else {
-      text = tree.persons
-        .filter((person) => person.status !== 'merged')
-        .slice(0, 40)
-        .map((person) => {
-          const years = [
-            person.birth?.year ? `生${person.birth.year}` : '',
-            person.death?.year ? `卒${person.death.year}` : '',
-          ]
-            .filter(Boolean)
-            .join('，');
-          return `${person.fullName}，${person.generationLabel}${years ? `，${years}` : ''}。`;
-        })
-        .join('\n');
-    }
-    const current = activeSection.body;
-    patchWritingSection(activeSection.id, {
-      body: current ? `${current}\n${text}` : text,
-    });
-  };
-
-  const branchName = (id?: string) =>
-    (query.data?.branches ?? []).find((branch) => branch.id === id)?.name ?? '';
-
   return (
     <div className="app-page books-page">
       <PageHeader
@@ -275,7 +253,7 @@ export default function BooksPage() {
         description={meta.description}
         actions={
           <>
-            {selected && query.data?.tree ? (
+            {selected ? (
               <Button
                 theme="borderless"
                 icon={<IconEyeOpened />}
@@ -284,9 +262,11 @@ export default function BooksPage() {
                 翻书预览
               </Button>
             ) : null}
-            <Button theme="solid" type="primary" icon={<IconPlus />} onClick={startCreate}>
-              新建谱书
-            </Button>
+            {section === 'write' ? (
+              <Button theme="solid" type="primary" icon={<IconPlus />} onClick={startCreate}>
+                新建谱书
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -297,9 +277,20 @@ export default function BooksPage() {
             <IconBook />
           </div>
           <h2>还没有谱书</h2>
-          <p>先创建一部谱书，再选择封面、版式并开始书写。</p>
-          <Button theme="solid" type="primary" icon={<IconPlus />} onClick={startCreate}>
-            新建第一部谱书
+          <p>
+            {section === 'write'
+              ? '先创建一部谱书，再选择封面、版式并开始书写。'
+              : '封面、排版和页内设计只针对已有谱书。请先到「谱书书写」创建谱书。'}
+          </p>
+          <Button
+            theme="solid"
+            type="primary"
+            icon={section === 'write' ? <IconPlus /> : <IconArrowRight />}
+            onClick={() =>
+              section === 'write' ? startCreate() : navigate('/books')
+            }
+          >
+            {section === 'write' ? '新建第一部谱书' : '去创建谱书'}
           </Button>
         </section>
       ) : (
@@ -307,7 +298,7 @@ export default function BooksPage() {
           <section className="studio-bookbar" aria-label="我的谱书">
             <div className="studio-bookbar__list">
               {books.map((book) => {
-                const cover = coverOption(book.coverId);
+                const cover = resolvedCover(book);
                 return (
                   <button
                     type="button"
@@ -335,9 +326,11 @@ export default function BooksPage() {
                 );
               })}
             </div>
-            <Button theme="light" icon={<IconPlus />} onClick={startCreate}>
-              新建
-            </Button>
+            {section === 'write' ? (
+              <Button theme="light" icon={<IconPlus />} onClick={startCreate}>
+                新建
+              </Button>
+            ) : null}
           </section>
 
           {selected ? (
@@ -347,9 +340,8 @@ export default function BooksPage() {
                   <span className="book-studio__kicker">{layoutOption(selected.layoutId).name}</span>
                   <h2>{selected.title}</h2>
                   <p>
-                    {selected.hallName || '未填写堂号'} · 第{selected.fromGeneration}—
-                    {selected.toGeneration}世 · {pages.length} 页 ·{' '}
-                    {selected.builtAt ? '已制作' : '草稿'}
+                    {selected.hallName || '未填写堂号'} · 内页 {Math.max(0, pages.length - 1)} 页
+                    · {selected.builtAt ? '已制作' : '草稿'}
                   </p>
                 </div>
                 <div className="book-studio__heading-actions">
@@ -389,7 +381,12 @@ export default function BooksPage() {
                         type="button"
                         key={option.id}
                         className={selected.coverId === option.id ? 'is-active' : ''}
-                        onClick={() => updateSelected({ coverId: option.id })}
+                        onClick={() =>
+                          updateSelected({
+                            coverId: option.id,
+                            design: { ...selected.design, coverPalette: {} },
+                          })
+                        }
                       >
                         <span
                           className="book-cover-swatch"
@@ -411,14 +408,72 @@ export default function BooksPage() {
                       </button>
                     ))}
                   </div>
+                  <div className="studio-design-controls studio-design-controls--cover">
+                    <label>
+                      <span>封面底色</span>
+                      <input
+                        type="color"
+                        value={currentCover?.background ?? '#f1ead8'}
+                        onChange={(event) => updateCoverPalette({ background: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <span>题字颜色</span>
+                      <input
+                        type="color"
+                        value={currentCover?.ink ?? '#3b342a'}
+                        onChange={(event) => updateCoverPalette({ ink: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <span>印章/线条</span>
+                      <input
+                        type="color"
+                        value={currentCover?.accent ?? '#9d3e32'}
+                        onChange={(event) => updateCoverPalette({ accent: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <span>底纹</span>
+                      <select
+                        value={
+                          selected.design.coverPalette.pattern ??
+                          currentCover?.pattern ??
+                          'none'
+                        }
+                        onChange={(event) =>
+                          updateCoverPalette({
+                            pattern: event.target.value as CoverPattern,
+                          })
+                        }
+                      >
+                        <option value="none">无</option>
+                        <option value="paper">宣纸</option>
+                        <option value="cloth">布纹</option>
+                        <option value="silk">绢丝</option>
+                        <option value="grid">网格</option>
+                        <option value="stitch">线装</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="studio-reset"
+                      onClick={() =>
+                        updateSelected({
+                          design: { ...selected.design, coverPalette: {} },
+                        })
+                      }
+                    >
+                      使用模板原色
+                    </button>
+                  </div>
                   <div className="studio-cover-stage">
                     <div className="studio-cover-stage__label">封面展开图 · 封底 / 书脊 / 封面</div>
                     <BookCoverSpread
                       project={selected}
-                      pageCount={pages.length}
+                      pageCount={Math.max(0, pages.length - 1)}
                       familyName={familyName}
                       surname={surname}
-                      branchName={branchName}
                     />
                   </div>
                 </section>
@@ -429,10 +484,8 @@ export default function BooksPage() {
                   <div className="studio-panel__head">
                     <div>
                       <span>STEP 02</span>
-                      <h3>内页母版</h3>
-                      <p>
-                        当前按每页 {bookPeoplePerPage(selected.layoutId)} 人自动分页；下例为实际内页预览。
-                      </p>
+                      <h3>内页排版</h3>
+                      <p>只排版你自己写的正文。字号、行距、页边距都可以直接调整。</p>
                     </div>
                   </div>
                   <div className="book-layout-options">
@@ -454,21 +507,68 @@ export default function BooksPage() {
                       </button>
                     ))}
                   </div>
+                  <div className="studio-design-controls">
+                    <label>
+                      <span>字号 {Math.round(selected.design.layout.fontScale * 100)}%</span>
+                      <input
+                        type="range"
+                        min="0.8"
+                        max="1.3"
+                        step="0.05"
+                        value={selected.design.layout.fontScale}
+                        onChange={(event) =>
+                          updateLayoutStyle({ fontScale: Number(event.target.value) })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>行距 {selected.design.layout.lineHeight.toFixed(1)}</span>
+                      <input
+                        type="range"
+                        min="1.5"
+                        max="2.4"
+                        step="0.1"
+                        value={selected.design.layout.lineHeight}
+                        onChange={(event) =>
+                          updateLayoutStyle({ lineHeight: Number(event.target.value) })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>页边距 {selected.design.layout.margin}px</span>
+                      <input
+                        type="range"
+                        min="24"
+                        max="64"
+                        step="2"
+                        value={selected.design.layout.margin}
+                        onChange={(event) =>
+                          updateLayoutStyle({ margin: Number(event.target.value) })
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="studio-reset"
+                      onClick={() => updateLayoutStyle({ ...DEFAULT_BOOK_DESIGN.layout })}
+                    >
+                      恢复默认
+                    </button>
+                  </div>
                   <div className="studio-layout-samples">
-                    {pages
-                      .filter((page) => page.kind === 'chapter' || page.kind === 'people')
-                      .slice(0, 2)
-                      .map((page) => (
-                        <div className="studio-page-sample" key={page.id}>
-                          <BookPageView
-                            page={page}
-                            project={selected}
-                            familyName={familyName}
-                            surname={surname}
-                            branchName={branchName}
-                          />
-                        </div>
-                      ))}
+                    <div className="studio-page-sample">
+                      <BookPageView
+                        page={{
+                          id: 'layout-sample',
+                          kind: 'writing',
+                          sectionTitle: '正文示例',
+                          body: '这是你自己写的正文排版示例。\n换列、字号、行距和页边距都会随设计变化。',
+                        }}
+                        project={selected}
+                        familyName={familyName}
+                        surname={surname}
+                        />
+                    </div>
                   </div>
                 </section>
               ) : null}
@@ -479,22 +579,46 @@ export default function BooksPage() {
                     <div>
                       <span>STEP 03</span>
                       <h3>页内结构</h3>
-                      <p>选择是否加入世系图和谱成页；竖排文字页会按内容自动续页。</p>
+                      <p>
+                        只包含你自己写的内容。内页共 {Math.max(0, pages.length - 1)} 页，
+                        已按双面装订补足偶数页。
+                      </p>
                     </div>
                     <div className="studio-page-toggles">
                       <button
                         type="button"
-                        className={selected.includeLineage !== false ? 'is-active' : ''}
-                        onClick={() => updateSelected({ includeLineage: selected.includeLineage === false })}
+                        className={selected.design.page.titlePage ? 'is-active' : ''}
+                        onClick={() => updatePageStyle({ titlePage: !selected.design.page.titlePage })}
                       >
-                        世系图
+                        扉页
                       </button>
                       <button
                         type="button"
-                        className={selected.includeColophon !== false ? 'is-active' : ''}
-                        onClick={() => updateSelected({ includeColophon: selected.includeColophon === false })}
+                        className={selected.design.page.header ? 'is-active' : ''}
+                        onClick={() => updatePageStyle({ header: !selected.design.page.header })}
                       >
-                        谱成页
+                        页眉
+                      </button>
+                      <button
+                        type="button"
+                        className={selected.design.page.footer ? 'is-active' : ''}
+                        onClick={() => updatePageStyle({ footer: !selected.design.page.footer })}
+                      >
+                        页脚
+                      </button>
+                      <button
+                        type="button"
+                        className={selected.design.page.pageNumber ? 'is-active' : ''}
+                        onClick={() => updatePageStyle({ pageNumber: !selected.design.page.pageNumber })}
+                      >
+                        页码
+                      </button>
+                      <button
+                        type="button"
+                        className={selected.design.page.columnRules ? 'is-active' : ''}
+                        onClick={() => updatePageStyle({ columnRules: !selected.design.page.columnRules })}
+                      >
+                        竖线
                       </button>
                     </div>
                   </div>
@@ -506,19 +630,16 @@ export default function BooksPage() {
                           project={selected}
                           familyName={familyName}
                           surname={surname}
-                          branchName={branchName}
-                        />
+                            />
                         <span>
                           {String(index + 1).padStart(2, '0')} ·{' '}
-                          {page.kind === 'people'
-                            ? '人物'
-                            : page.kind === 'chapter'
-                              ? '世系章节'
-                              : page.kind === 'writing'
-                                ? '书写页'
-                                : page.kind === 'lineage'
-                                  ? '世系图'
-                                  : page.kind}
+                          {page.kind === 'writing'
+                            ? '书写页'
+                            : page.kind === 'title'
+                              ? '扉页'
+                              : page.kind === 'blank'
+                                ? '装订空白页'
+                                : page.kind}
                         </span>
                       </div>
                     ))}
@@ -578,17 +699,7 @@ export default function BooksPage() {
                             }
                             placeholder="章节标题"
                           />
-                          <div>
-                            <button type="button" onClick={() => insertExisting('family')}>
-                              家族简介
-                            </button>
-                            <button type="button" onClick={() => insertExisting('generations')}>
-                              世系名单
-                            </button>
-                            <button type="button" onClick={() => insertExisting('people')}>
-                              人物名录
-                            </button>
-                          </div>
+                          <span className="studio-write__only">全文由你自己书写</span>
                         </div>
                         <div className="writing-editor__controls">
                           <span>
@@ -647,7 +758,6 @@ export default function BooksPage() {
           step={step}
           familyName={familyName}
           surname={surname}
-          generations={generations}
           building={building}
           onStep={setStep}
           onChange={updateEditor}
@@ -661,11 +771,9 @@ export default function BooksPage() {
         />
       ) : null}
 
-      {preview && query.data ? (
+      {preview ? (
         <BookPreview
           project={preview}
-          tree={query.data.tree}
-          branches={query.data.branches}
           familyName={familyName}
           surname={surname}
           onClose={() => setPreview(null)}
@@ -680,7 +788,6 @@ function BookEditor({
   step,
   familyName,
   surname,
-  generations,
   building,
   onStep,
   onChange,
@@ -692,7 +799,6 @@ function BookEditor({
   step: number;
   familyName: string;
   surname: string;
-  generations: number[];
   building: boolean;
   onStep: (step: number) => void;
   onChange: (patch: Partial<BookProject>) => void;
@@ -700,12 +806,8 @@ function BookEditor({
   onSave: () => void;
   onFinish: () => void;
 }) {
-  const cover = coverOption(book.coverId);
+  const cover = resolvedCover(book);
   const layout = layoutOption(book.layoutId);
-  const generationOptions = generations.map((generation) => ({
-    label: `第${generation}世`,
-    value: generation,
-  }));
 
   return (
     <div className="book-editor" role="dialog" aria-modal="true" aria-label="谱书制作">
@@ -749,7 +851,12 @@ function BookEditor({
                   type="button"
                   key={option.id}
                   className={book.coverId === option.id ? 'is-active' : ''}
-                  onClick={() => onChange({ coverId: option.id })}
+                  onClick={() =>
+                    onChange({
+                      coverId: option.id,
+                      design: { ...book.design, coverPalette: {} },
+                    })
+                  }
                 >
                   <span
                     className="book-cover-swatch"
@@ -807,8 +914,8 @@ function BookEditor({
           <div className="book-step book-step--form">
             <div className="book-step__heading">
               <span>STEP 03</span>
-              <h3>编辑内容</h3>
-              <p>谱书会按所选世代自动整理人物，序言与书名可随时修改。</p>
+              <h3>书名信息</h3>
+              <p>创建后到封面设计、排版设计、页内设计继续调整；正文全部由你自己书写。</p>
             </div>
             <div className="book-form">
               <label>
@@ -824,7 +931,7 @@ function BookEditor({
                 <Input
                   value={book.subtitle}
                   onChange={(value) => onChange({ subtitle: value })}
-                  placeholder="例如：世系、人物与家风"
+                  placeholder="例如：家族记忆与家风"
                 />
               </label>
               <label>
@@ -843,73 +950,101 @@ function BookEditor({
                   placeholder="例如：凌氏修谱委员会"
                 />
               </label>
-              <div className="book-form__range">
-                <label>
-                  <span>起始世代</span>
-                  <Select
-                    value={book.fromGeneration}
-                    optionList={generationOptions}
-                    onChange={(value) =>
-                      onChange({ fromGeneration: typeof value === 'number' ? value : book.fromGeneration })
-                    }
-                  />
-                </label>
-                <label>
-                  <span>结束世代</span>
-                  <Select
-                    value={book.toGeneration}
-                    optionList={generationOptions}
-                    onChange={(value) =>
-                      onChange({ toGeneration: typeof value === 'number' ? value : book.toGeneration })
-                    }
-                  />
-                </label>
+              <div className="book-form__direction">
+                <span>书写方向</span>
+                <button
+                  type="button"
+                  className={book.writingDirection !== 'rtl' ? 'is-active' : ''}
+                  onClick={() => onChange({ writingDirection: 'ltr' })}
+                >
+                  左 → 右
+                </button>
+                <button
+                  type="button"
+                  className={book.writingDirection === 'rtl' ? 'is-active' : ''}
+                  onClick={() => onChange({ writingDirection: 'rtl' })}
+                >
+                  右 → 左
+                </button>
               </div>
               <div className="book-form__page-options">
-                <span>页内内容</span>
+                <span>页内设计</span>
                 <div>
                   <button
                     type="button"
-                    className={book.includeLineage !== false ? 'is-active' : ''}
-                    onClick={() => onChange({ includeLineage: book.includeLineage === false })}
+                    className={book.design.page.titlePage ? 'is-active' : ''}
+                    onClick={() =>
+                      onChange({
+                        design: {
+                          ...book.design,
+                          page: {
+                            ...book.design.page,
+                            titlePage: !book.design.page.titlePage,
+                          },
+                        },
+                      })
+                    }
                   >
-                    世系图页
+                    扉页
                   </button>
                   <button
                     type="button"
-                    className={book.includeColophon !== false ? 'is-active' : ''}
-                    onClick={() => onChange({ includeColophon: book.includeColophon === false })}
+                    className={book.design.page.header ? 'is-active' : ''}
+                    onClick={() =>
+                      onChange({
+                        design: {
+                          ...book.design,
+                          page: { ...book.design.page, header: !book.design.page.header },
+                        },
+                      })
+                    }
                   >
-                    谱成页
-                  </button>
-                </div>
-                <div className="book-form__direction">
-                  <span>书写方向</span>
-                  <button
-                    type="button"
-                    className={book.writingDirection !== 'rtl' ? 'is-active' : ''}
-                    onClick={() => onChange({ writingDirection: 'ltr' })}
-                  >
-                    左 → 右
+                    页眉
                   </button>
                   <button
                     type="button"
-                    className={book.writingDirection === 'rtl' ? 'is-active' : ''}
-                    onClick={() => onChange({ writingDirection: 'rtl' })}
+                    className={book.design.page.footer ? 'is-active' : ''}
+                    onClick={() =>
+                      onChange({
+                        design: {
+                          ...book.design,
+                          page: { ...book.design.page, footer: !book.design.page.footer },
+                        },
+                      })
+                    }
                   >
-                    右 → 左
+                    页脚
+                  </button>
+                  <button
+                    type="button"
+                    className={book.design.page.pageNumber ? 'is-active' : ''}
+                    onClick={() =>
+                      onChange({
+                        design: {
+                          ...book.design,
+                          page: { ...book.design.page, pageNumber: !book.design.page.pageNumber },
+                        },
+                      })
+                    }
+                  >
+                    页码
+                  </button>
+                  <button
+                    type="button"
+                    className={book.design.page.columnRules ? 'is-active' : ''}
+                    onClick={() =>
+                      onChange({
+                        design: {
+                          ...book.design,
+                          page: { ...book.design.page, columnRules: !book.design.page.columnRules },
+                        },
+                      })
+                    }
+                  >
+                    竖线
                   </button>
                 </div>
               </div>
-              <label className="book-form__preface">
-                <span>谱序</span>
-                <TextArea
-                  value={book.preface}
-                  autosize={{ minRows: 6, maxRows: 12 }}
-                  onChange={(value) => onChange({ preface: value })}
-                  placeholder="写下这次修谱的缘起、家族迁徙或想对后人说的话…"
-                />
-              </label>
             </div>
           </div>
         ) : null}
@@ -953,14 +1088,12 @@ function BookEditor({
                   <strong>{layout.name}</strong>
                 </div>
                 <div>
-                  <span>收录世代</span>
-                  <strong>
-                    第{book.fromGeneration}—{book.toGeneration}世
-                  </strong>
+                  <span>内页</span>
+                  <strong>全部自己书写</strong>
                 </div>
                 <div>
                   <span>输出</span>
-                  <strong>5x PNG / A4 印刷 PDF</strong>
+                  <strong>5x PNG / A5 矢量 PDF / A4 快速 PDF</strong>
                 </div>
               </div>
             </div>

@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { coverOption, bookSpineMm, type BookProject } from './bookModel';
+import { resolvedCover, bookSpineMm, type BookProject } from './bookModel';
 import { BookPageView } from './BookPageView';
 
 export const COVER_TRIM_WIDTH = 430;
@@ -13,10 +13,9 @@ export const BookCoverSpread = forwardRef<
     pageCount: number;
     familyName: string;
     surname: string;
-    branchName: (id?: string) => string;
   }
->(function BookCoverSpread({ project, pageCount, familyName, surname, branchName }, ref) {
-  const cover = coverOption(project.coverId);
+>(function BookCoverSpread({ project, pageCount, familyName, surname }, ref) {
+  const cover = resolvedCover(project);
   const spinePx = Math.max(10, Math.round(bookSpineMm(pageCount) * 2.05));
   const width = COVER_BLEED * 2 + COVER_TRIM_WIDTH * 2 + spinePx;
   const height = COVER_BLEED * 2 + COVER_TRIM_HEIGHT;
@@ -24,7 +23,7 @@ export const BookCoverSpread = forwardRef<
   return (
     <div
       ref={ref}
-      className={`book-cover-spread book-cover-spread--${cover.id}`}
+      className={`book-cover-spread book-cover-spread--${cover.id} book-cover--pattern-${cover.pattern}`}
       style={
         {
           width,
@@ -62,7 +61,6 @@ export const BookCoverSpread = forwardRef<
           project={project}
           familyName={familyName}
           surname={surname}
-          branchName={branchName}
         />
       </div>
     </div>

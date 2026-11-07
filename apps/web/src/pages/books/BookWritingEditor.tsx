@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
-  coverOption,
+  resolvedCover,
   splitBookWriting,
   type BookProject,
 } from './bookModel';
@@ -28,9 +28,15 @@ export function BookWritingEditor({
   onChange: (value: string) => void;
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
-  const cover = coverOption(project.coverId);
+  const cover = resolvedCover(project);
   const isRtl = project.writingDirection === 'rtl';
   const continuation = splitBookWriting(value).slice(1).join('\n');
+  const pageStyle = project.design?.page;
+  const layout = project.design?.layout;
+  const showHeader = pageStyle?.header !== false;
+  const showFooter = pageStyle?.footer !== false;
+  const showPageNumber = pageStyle?.pageNumber !== false;
+  const columnRules = pageStyle?.columnRules !== false;
 
   useEffect(() => {
     const node = canvasRef.current;
@@ -56,19 +62,25 @@ export function BookWritingEditor({
       <div
         className={`writing-editor__page book-page book-page--writing ${
           isRtl ? 'is-rtl' : 'is-ltr'
-        }`}
+        } ${columnRules ? 'has-column-rules' : ''}`}
         style={
           {
             '--writing-accent': cover.accent,
             '--writing-bg': cover.background,
+            '--book-margin': `${layout?.margin ?? 42}px`,
+            '--book-font-scale': layout?.fontScale ?? 1,
+            '--book-line-height': layout?.lineHeight ?? 1.9,
+            '--book-column': `calc(11px * ${layout?.fontScale ?? 1} * ${layout?.lineHeight ?? 1.9})`,
           } as React.CSSProperties
         }
       >
         <div className="book-page__inner">
-          <header className="book-page__header">
-            <span>{familyName}谱书</span>
-            <span>谱书书写 · 第 1 页</span>
-          </header>
+          {showHeader ? (
+            <header className="book-page__header">
+              <span>{familyName}谱书</span>
+              <span>谱书书写 · 第 1 页</span>
+            </header>
+          ) : null}
           <div className="writing-editor__heading">
             <span>WRITING</span>
             <h3>{sectionTitle || '未命名章节'}</h3>
@@ -92,12 +104,14 @@ export function BookWritingEditor({
               handleInput();
             }}
           />
-          <footer className="book-page__footer">
-            <span>
-              {surname || '家'}氏 · {familyName}
-            </span>
-            <span>{pageCount > 1 ? `共 ${pageCount} 页` : '01'}</span>
-          </footer>
+          {showFooter ? (
+            <footer className="book-page__footer">
+              <span>
+                {surname || '家'}氏 · {familyName}
+              </span>
+              <span>{showPageNumber ? (pageCount > 1 ? `共 ${pageCount} 页` : '01') : ''}</span>
+            </footer>
+          ) : null}
         </div>
         <span className="writing-editor__frame" aria-hidden />
       </div>
@@ -117,7 +131,6 @@ export function BookWritingEditor({
           project={project}
           familyName={familyName}
           surname={surname}
-          branchName={() => ''}
         />
         <span className="writing-editor__page-tag">
           {continuation ? '续页自动排版' : '续页 · 继续写会自动接续'}

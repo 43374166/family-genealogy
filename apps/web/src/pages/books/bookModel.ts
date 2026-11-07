@@ -1,4 +1,4 @@
-import type { FamilyTree, ParentChildEdge, PersonSummary } from '@/types/api';
+
 
 export type CoverId =
   | 'ivory'
@@ -106,6 +106,47 @@ export interface BookWritingSection {
   body: string;
 }
 
+export type CoverPattern = 'none' | 'paper' | 'cloth' | 'silk' | 'grid' | 'stitch';
+
+export interface BookCoverPalette {
+  background?: string;
+  accent?: string;
+  ink?: string;
+  pattern?: CoverPattern;
+}
+
+export interface BookLayoutStyle {
+  fontScale: number;
+  lineHeight: number;
+  margin: number;
+}
+
+export interface BookPageStyle {
+  header: boolean;
+  footer: boolean;
+  pageNumber: boolean;
+  columnRules: boolean;
+  titlePage: boolean;
+}
+
+export interface BookDesign {
+  coverPalette: BookCoverPalette;
+  layout: BookLayoutStyle;
+  page: BookPageStyle;
+}
+
+export const DEFAULT_BOOK_DESIGN: BookDesign = {
+  coverPalette: {},
+  layout: { fontScale: 1, lineHeight: 1.9, margin: 42 },
+  page: {
+    header: true,
+    footer: true,
+    pageNumber: true,
+    columnRules: true,
+    titlePage: true,
+  },
+};
+
 export interface BookProject {
   id: string;
   familyId: string;
@@ -116,42 +157,48 @@ export interface BookProject {
   preface: string;
   coverId: CoverId;
   layoutId: BookLayoutId;
-  fromGeneration: number;
-  toGeneration: number;
-  includeLineage: boolean;
-  includeColophon: boolean;
   writingDirection: 'ltr' | 'rtl';
   writing: BookWritingSection[];
+  design: BookDesign;
   createdAt: string;
   updatedAt: string;
   builtAt?: string;
 }
 
-export type BookPageKind =
-  | 'cover'
-  | 'blank'
-  | 'title'
-  | 'preface'
-  | 'writing'
-  | 'lineage'
-  | 'chapter'
-  | 'people'
-  | 'colophon';
+export type BookPageKind = 'cover' | 'blank' | 'title' | 'writing';
 
 export interface BookPage {
   id: string;
   kind: BookPageKind;
   pageNo?: number;
-  generation?: number;
-  generationName?: string;
-  persons?: PersonSummary[];
-  parentChild?: ParentChildEdge[];
   sectionTitle?: string;
   body?: string;
 }
 
 export function coverOption(id: CoverId): CoverOption {
   return COVER_OPTIONS.find((option) => option.id === id) ?? COVER_OPTIONS[0];
+}
+
+const COVER_PATTERNS: Record<CoverId, CoverPattern> = {
+  ivory: 'paper',
+  indigo: 'cloth',
+  jade: 'silk',
+  cinnabar: 'silk',
+  minimal: 'grid',
+  thread: 'stitch',
+};
+
+export function resolvedCover(project: BookProject): CoverOption & { pattern: CoverPattern } {
+  const base = coverOption(project.coverId);
+  const palette = project.design?.coverPalette ?? {};
+  return {
+    ...base,
+    background: palette.background || base.background,
+    backgroundDark: palette.background || base.backgroundDark,
+    accent: palette.accent || base.accent,
+    ink: palette.ink || base.ink,
+    pattern: palette.pattern ?? COVER_PATTERNS[project.coverId] ?? 'none',
+  };
 }
 
 export function layoutOption(id: BookLayoutId): BookLayoutOption {
@@ -179,13 +226,28 @@ export function loadBooks(familyId: string): BookProject[] {
         layoutId: LAYOUT_OPTIONS.some((option) => option.id === book.layoutId)
           ? book.layoutId
           : 'classic',
-        includeLineage: book.includeLineage ?? true,
-        includeColophon: book.includeColophon ?? true,
-        writingDirection: book.writingDirection === 'rtl' ? 'rtl' : 'ltr',
+        writingDirection: book.writingDirection === 'rtl' ? 'rtl' as const : 'ltr' as const,
         writing: Array.isArray(book.writing)
           ? book.writing.filter((section) => section && section.id)
           : [],
-      }));
+        design: {
+          coverPalette: book.design?.coverPalette ?? {},
+          layout: { ...DEFAULT_BOOK_DESIGN.layout, ...(book.design?.layout ?? {}) },
+          page: { ...DEFAULT_BOOK_DESIGN.page, ...(book.design?.page ?? {}) },
+        },
+      }))
+      .map((book) => {
+        if (book.preface?.trim() && !book.writing.some((section) => section.id === 'preface')) {
+          return {
+            ...book,
+            writing: [
+              { id: 'preface', title: '谱序', body: book.preface },
+              ...book.writing,
+            ],
+          };
+        }
+        return book;
+      });
   } catch {
     return [];
   }
@@ -208,19 +270,24 @@ export function newBook(familyId: string, familyName: string, surname: string): 
         : `book-${Date.now()}`,
     familyId,
     title: `${familyName || '家族'}谱书`,
-    subtitle: '世系、人物与家风',
+    subtitle: '家族记忆与家风',
     hallName: surname ? `${surname}氏宗祠` : '',
     compiler: `${surname || ''}氏修谱`,
-    preface:
-      '谱者，家之史也。记录世系，也记录一个家族如何在时间里相互扶持、绵延生长。愿后来者翻开此册，知道自己的来处，也看见前人的温度。',
+    preface: '',
     coverId: 'ivory',
     layoutId: 'classic',
-    fromGeneration: 0,
-    toGeneration: 0,
-    includeLineage: true,
-    includeColophon: true,
     writingDirection: 'ltr',
+    design: {
+      coverPalette: {},
+      layout: { ...DEFAULT_BOOK_DESIGN.layout },
+      page: { ...DEFAULT_BOOK_DESIGN.page },
+    },
     writing: [
+      {
+        id: 'preface',
+        title: '谱序',
+        body: '',
+      },
       {
         id: 'origin',
         title: '世系源流',
@@ -242,41 +309,21 @@ export function newBook(familyId: string, familyName: string, surname: string): 
   };
 }
 
-export function bookPeoplePerPage(layoutId: BookLayoutId): number {
-  if (layoutId === 'modern') return 6;
-  if (layoutId === 'lineage') return 8;
-  return 4;
-}
-
 /** Approximate spine width in mm for a 100g/m² paper block. */
 export function bookSpineMm(pageCount: number): number {
   return Math.max(3, Math.ceil((pageCount / 2) * 0.12));
 }
 
-export function bookGenerations(tree: FamilyTree | null): number[] {
-  if (!tree) return [];
-  return Array.from(new Set(tree.persons.map((person) => person.generationNo))).sort(
-    (a, b) => a - b,
-  );
-}
-
-export function formBookPages(project: BookProject, tree: FamilyTree | null): BookPage[] {
-  if (!tree) return [];
-  const generations = bookGenerations(tree);
-  const from = project.fromGeneration || generations[0] || 1;
-  const to = project.toGeneration || generations[generations.length - 1] || from;
-  const persons = tree.persons.filter(
-    (person) =>
-      person.status !== 'merged' &&
-      person.generationNo >= from &&
-      person.generationNo <= to,
-  );
-  const pages: BookPage[] = [
-    { id: 'cover', kind: 'cover' },
-    { id: 'blank', kind: 'blank' },
-    { id: 'title', kind: 'title' },
-    { id: 'preface', kind: 'preface' },
-  ];
+/**
+ * Inner pages are authored entirely by the user: an optional title page and the
+ * writing sections. No people, generations or tree data are injected. Blank
+ * pages are appended so the inner block can be printed double-sided and bound.
+ */
+export function formBookPages(project: BookProject): BookPage[] {
+  const pages: BookPage[] = [{ id: 'cover', kind: 'cover' }];
+  if (project.design?.page?.titlePage !== false) {
+    pages.push({ id: 'title', kind: 'title' });
+  }
   let pageNo = 1;
   for (const section of project.writing ?? []) {
     const body = section.body.trim();
@@ -293,46 +340,14 @@ export function formBookPages(project: BookProject, tree: FamilyTree | null): Bo
       });
     });
   }
-  if (project.includeLineage !== false && persons.length) {
-    pages.push({
-      id: 'lineage',
-      kind: 'lineage',
-      pageNo: pageNo++,
-      persons,
-      parentChild: tree.parentChild,
-    });
-  }
-  const perPage = bookPeoplePerPage(project.layoutId);
-  for (const generation of generations.filter((item) => item >= from && item <= to)) {
-    const list = persons
-      .filter((person) => person.generationNo === generation)
-      .sort((a, b) => {
-        const order = (a.birthOrder ?? 999) - (b.birthOrder ?? 999);
-        return order || a.fullName.localeCompare(b.fullName, 'zh-CN');
-      });
-    if (!list.length) continue;
-    const generationName = list.find((person) => person.generationName)?.generationName;
-    pages.push({
-      id: `chapter-${generation}`,
-      kind: 'chapter',
-      pageNo: pageNo++,
-      generation,
-      generationName,
-      persons: list,
-    });
-    for (let index = 0; index < list.length; index += perPage) {
-      pages.push({
-        id: `people-${generation}-${index / perPage}`,
-        kind: 'people',
-        pageNo: pageNo++,
-        generation,
-        generationName,
-        persons: list.slice(index, index + perPage),
-      });
-    }
-  }
-  if (project.includeColophon !== false) {
-    pages.push({ id: 'colophon', kind: 'colophon', pageNo: pageNo++ });
+  let innerCount = pages.length - 1;
+  if (innerCount === 0) {
+    pages.push({ id: 'blank-front', kind: 'blank' });
+    pages.push({ id: 'blank-back', kind: 'blank' });
+    innerCount = 2;
+  } else if (innerCount % 2 !== 0) {
+    pages.push({ id: 'blank-binding', kind: 'blank' });
+    innerCount += 1;
   }
   return pages;
 }

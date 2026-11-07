@@ -341,7 +341,7 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 38px 42px 28px;
+  padding: var(--book-margin, 38px) var(--book-margin, 42px) calc(var(--book-margin, 42px) * 0.7);
 }
 
 .book-page__header,
@@ -507,6 +507,52 @@
   background-image:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 7px);
+}
+
+.book-cover--pattern-paper .book-cover__grain {
+  opacity: 0.28;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.08), transparent 30%),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 5px);
+}
+
+.book-cover--pattern-cloth .book-cover__grain {
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 4px);
+}
+
+.book-cover--pattern-silk .book-cover__grain {
+  opacity: 0.35;
+  background-image: repeating-linear-gradient(
+    42deg,
+    rgba(255, 255, 255, 0.05) 0 1px,
+    transparent 1px 5px
+  );
+  mix-blend-mode: soft-light;
+}
+
+.book-cover--pattern-grid .book-cover__grain {
+  opacity: 0.22;
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.06) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.book-cover--pattern-stitch .book-cover__grain {
+  opacity: 0.4;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 26px,
+    rgba(255, 255, 255, 0.08) 26px 27px,
+    transparent 27px 32px
+  );
+}
+
+.book-cover--pattern-none .book-cover__grain {
+  opacity: 0.16;
 }
 
 .book-cover--minimal .book-cover__frame {
@@ -1000,25 +1046,31 @@
   overflow: hidden;
   color: #524736;
   font-family: var(--serif);
-  font-size: 9px;
-  line-height: 1.9;
+  font-size: calc(9px * var(--book-font-scale, 1));
+  line-height: var(--book-line-height, 1.9);
   letter-spacing: 0.05em;
   writing-mode: vertical-lr;
   text-orientation: mixed;
   white-space: pre-wrap;
+}
+
+.book-page.has-column-rules .book-writing__body {
   background-image: repeating-linear-gradient(
     90deg,
-    transparent 0 calc(17.1px - 0.5px),
-    rgba(164, 44, 38, 0.24) calc(17.1px - 0.5px) 17.1px
+    transparent 0 calc(var(--book-column, 17.1px) - 0.5px),
+    rgba(164, 44, 38, 0.24) calc(var(--book-column, 17.1px) - 0.5px) var(--book-column, 17.1px)
   );
 }
 
 .book-writing.is-rtl .book-writing__body {
   writing-mode: vertical-rl;
+}
+
+.book-page.has-column-rules .book-writing.is-rtl .book-writing__body {
   background-image: repeating-linear-gradient(
     270deg,
-    transparent 0 calc(17.1px - 0.5px),
-    rgba(164, 44, 38, 0.24) calc(17.1px - 0.5px) 17.1px
+    transparent 0 calc(var(--book-column, 17.1px) - 0.5px),
+    rgba(164, 44, 38, 0.24) calc(var(--book-column, 17.1px) - 0.5px) var(--book-column, 17.1px)
   );
 }
 
@@ -2131,9 +2183,10 @@
 
 .book-form__direction {
   display: flex;
+  grid-column: 1 / -1;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
-  margin-left: auto;
 }
 
 .book-form__direction > span {
@@ -2453,6 +2506,70 @@
   background: var(--surface-soft);
 }
 
+.studio-design-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.studio-design-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 8px;
+}
+
+.studio-design-controls label > span {
+  white-space: nowrap;
+}
+
+.studio-design-controls input[type='color'] {
+  width: 48px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.studio-design-controls input[type='range'] {
+  width: 150px;
+  accent-color: var(--cinnabar);
+}
+
+.studio-design-controls select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink-soft);
+  background: var(--surface);
+  font-size: 9px;
+}
+
+.studio-design-controls--cover label:first-child input {
+  width: 54px;
+}
+
+.studio-reset {
+  margin-left: auto;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink-muted);
+  background: var(--surface);
+  font-size: 8px;
+  cursor: pointer;
+}
+
 .studio-cover-stage {
   margin-top: 22px;
   padding: 20px;
@@ -2675,6 +2792,12 @@
   background: var(--surface-soft);
 }
 
+.studio-write__only {
+  color: var(--ink-muted);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
 .studio-write__toolbar > div {
   display: flex;
   gap: 4px;
@@ -2784,7 +2907,7 @@
 .writing-editor__page .book-page__inner {
   position: relative;
   z-index: 1;
-  padding: 32px 34px 24px;
+  padding: var(--book-margin, 34px);
 }
 
 .writing-editor__heading {
@@ -2828,27 +2951,33 @@
   outline: none;
   color: #4f4435;
   font-family: var(--serif);
-  font-size: 11px;
-  line-height: 1.8;
+  font-size: calc(11px * var(--book-font-scale, 1));
+  line-height: var(--book-line-height, 1.8);
   letter-spacing: 0.05em;
   white-space: pre-wrap;
   writing-mode: vertical-lr;
   text-orientation: mixed;
   caret-color: var(--writing-accent);
   scrollbar-width: none;
+}
+
+.writing-editor__page.has-column-rules .writing-editor__canvas {
   background-image: repeating-linear-gradient(
     90deg,
-    transparent 0 calc(19.8px - 0.5px),
-    color-mix(in srgb, var(--writing-accent) 32%, transparent) calc(19.8px - 0.5px) 19.8px
+    transparent 0 calc(var(--book-column, 19.8px) - 0.5px),
+    color-mix(in srgb, var(--writing-accent) 32%, transparent) calc(var(--book-column, 19.8px) - 0.5px) var(--book-column, 19.8px)
   );
 }
 
 .writing-editor__page.is-rtl .writing-editor__canvas {
   writing-mode: vertical-rl;
+}
+
+.writing-editor__page.has-column-rules.is-rtl .writing-editor__canvas {
   background-image: repeating-linear-gradient(
     270deg,
-    transparent 0 calc(19.8px - 0.5px),
-    color-mix(in srgb, var(--writing-accent) 32%, transparent) calc(19.8px - 0.5px) 19.8px
+    transparent 0 calc(var(--book-column, 19.8px) - 0.5px),
+    color-mix(in srgb, var(--writing-accent) 32%, transparent) calc(var(--book-column, 19.8px) - 0.5px) var(--book-column, 19.8px)
   );
 }
 

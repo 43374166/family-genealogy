@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Toast } from '@douyinfe/semi-ui';
 import { IconArrowLeft, IconArrowRight, IconClose, IconDownload, IconPrint } from '@douyinfe/semi-icons';
 import { zipSync } from 'fflate';
-import type { Branch, FamilyTree } from '@/types/api';
+
 import {
   captureNodePng,
   dataUrlToUint8,
@@ -22,20 +22,16 @@ const PAGE_HEIGHT = 610;
 
 export function BookPreview({
   project,
-  tree,
-  branches,
   familyName,
   surname,
   onClose,
 }: {
   project: BookProject;
-  tree: FamilyTree | null;
-  branches: Branch[];
   familyName: string;
   surname: string;
   onClose: () => void;
 }) {
-  const pages = useMemo(() => formBookPages(project, tree), [project, tree]);
+  const pages = useMemo(() => formBookPages(project), [project]);
   const spreads = useMemo(() => {
     const inner = pages.slice(1);
     if (inner.length % 2 !== 0) {
@@ -59,7 +55,6 @@ export function BookPreview({
   const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const timerRef = useRef<number | null>(null);
 
-  const branchName = (id?: string) => branches.find((branch) => branch.id === id)?.name ?? '';
   const baseName = safeFilename(`${familyName}-${project.title}`, 'family-book');
 
   useEffect(() => {
@@ -321,7 +316,6 @@ export function BookPreview({
                   project={project}
                   familyName={familyName}
                   surname={surname}
-                  branchName={branchName}
                 />
                 <button
                   type="button"
@@ -346,8 +340,7 @@ export function BookPreview({
                       project={project}
                       familyName={familyName}
                       surname={surname}
-                      branchName={branchName}
-                    />
+                        />
                   </div>
                 ))}
                 <span className="book-spread__gutter" aria-hidden />
@@ -393,10 +386,9 @@ export function BookPreview({
             <BookCoverSpread
               ref={coverRef}
               project={project}
-              pageCount={pages.length}
+              pageCount={Math.max(0, pages.length - 1)}
               familyName={familyName}
               surname={surname}
-              branchName={branchName}
             />
           </div>
         </div>
@@ -452,7 +444,6 @@ export function BookPreview({
               project={project}
               familyName={familyName}
               surname={surname}
-              branchName={branchName}
             />
           </div>
         ))}
