@@ -12,6 +12,7 @@ import '../../services/app_session.dart';
 import '../family/bind_person_page.dart';
 import '../gallery/gallery_page.dart';
 import 'anniversary_widgets.dart';
+import 'generation_poem_card.dart';
 import '../person/api_person_detail_page.dart';
 import '../profile/family_profile_sheet.dart';
 import '../requests/edit_request_page.dart';
@@ -142,6 +143,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
@@ -189,6 +191,12 @@ class _HomePageState extends State<HomePage> {
                             );
                           }
                         },
+                      ),
+                      GenerationPoemCard(
+                        poem: session.generationPoem,
+                        names: session.generationNames
+                            .map((item) => item.name)
+                            .toList(),
                       ),
                       const SizedBox(height: 14),
                       _QuickActions(
