@@ -18,7 +18,10 @@ concurrency:
 jobs:
   build-ios:
     name: Build unsigned iOS artifact
-    runs-on: macos-15
+    # The plain macos-15 label now targets Arm64 and can sit queued until
+    # GitHub's 15-minute hosted-runner timeout. Use the standard Intel image so
+    # unsigned Flutter builds are scheduled reliably.
+    runs-on: macos-15-intel
     timeout-minutes: 45
 
     defaults:
