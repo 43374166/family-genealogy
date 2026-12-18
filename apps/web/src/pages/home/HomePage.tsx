@@ -102,6 +102,28 @@ export default function HomePage() {
     { enabled: Boolean(familyId) },
   );
 
+  const generationQuery = useAsync(
+    () => familyApi.getGenerationNames(),
+    [familyId],
+    { enabled: Boolean(familyId) },
+  );
+
+  const generation = useMemo(() => {
+    if (!generationQuery.data) return { characters: [] as string[], columns: [] as string[][] };
+    const source = generationQuery.data.poem.trim()
+      ? generationQuery.data.poem
+      : generationQuery.data.items.map((item) => item.name).join('');
+    const characters = Array.from(
+      source.matchAll(/[\u4e00-\u9fffA-Za-z0-9]/g),
+      (match) => match[0],
+    ).slice(0, 99);
+    const columns: string[][] = [];
+    for (let start = 0; start < characters.length; start += 7) {
+      columns.push(characters.slice(start, start + 7));
+    }
+    return { characters, columns };
+  }, [generationQuery.data]);
+
   const generations = useMemo(() => {
     const persons = treeQuery.data?.tree.persons ?? [];
     return Array.from(new Set(persons.map((person) => person.generationNo))).sort((a, b) => a - b);
@@ -159,6 +181,7 @@ export default function HomePage() {
                 anniversaryQuery.refresh();
                 requestQuery.refresh();
                 storyQuery.refresh();
+                generationQuery.refresh();
               }}
               aria-label="刷新"
             />
@@ -261,6 +284,39 @@ export default function HomePage() {
           </article>
         ))}
       </section>
+
+      {generation.columns.length ? (
+        <section className="home-generation" aria-label="家族字辈诗">
+          <div className="home-generation__intro">
+            <span className="home-generation__eyebrow">GENERATION POEM</span>
+            <h2>字辈诗</h2>
+            <p>右起竖读，每列七字；名字中的字辈，就是一代人的次序。</p>
+            <span className="home-generation__meta">
+              {generation.characters.length} 字 · {generation.columns.length} 列
+            </span>
+          </div>
+          <div className="home-generation__poem">
+            {generation.columns.map((column, columnIndex) => (
+              <div
+                className="home-generation__column"
+                key={`generation-column-${columnIndex}`}
+              >
+                {column.map((character, characterIndex) => (
+                  <span
+                    className={cn(
+                      'home-generation__char',
+                      columnIndex === 0 && characterIndex === 0 && 'is-first',
+                    )}
+                    key={`generation-char-${columnIndex}-${characterIndex}`}
+                  >
+                    {character}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="home-grid">
         <div className="home-grid__main">

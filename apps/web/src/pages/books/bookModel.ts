@@ -106,13 +106,38 @@ export interface BookWritingSection {
   body: string;
 }
 
+/**
+ * A page break inside a writing section body. It is deliberately a control
+ * character: it survives JSON/localStorage round-trips but is never rendered,
+ * so the 3D writing desk can keep manually created pages (including blank
+ * ones) while print pagination still splits overflow by length.
+ */
+export const BOOK_PAGE_BREAK = '\f';
+
+/**
+ * Soft capacity of a page on the larger 3D writing desk. Print pagination can
+ * still fit more content per page because the print type is smaller.
+ */
+export const WRITING_DESK_PAGE_CAPACITY = 300;
+
 export type CoverPattern = 'none' | 'paper' | 'cloth' | 'silk' | 'grid' | 'stitch';
+export type PageBorderStyle = 'none' | 'single' | 'double' | 'corner';
+export type PagePatternStyle = 'none' | 'paper' | 'cloud' | 'bamboo';
 
 export interface BookCoverPalette {
   background?: string;
   accent?: string;
   ink?: string;
   pattern?: CoverPattern;
+}
+
+/** A designed cover PNG used by a reusable cover design. */
+export interface CoverArtwork {
+  dataUrl: string;
+  /** true when the PNG already contains the title/hall text. */
+  includeText: boolean;
+  fit: 'cover' | 'contain';
+  opacity?: number;
 }
 
 export interface BookLayoutStyle {
@@ -127,12 +152,15 @@ export interface BookPageStyle {
   pageNumber: boolean;
   columnRules: boolean;
   titlePage: boolean;
+  border: PageBorderStyle;
+  pattern: PagePatternStyle;
 }
 
 export interface BookDesign {
   coverPalette: BookCoverPalette;
   layout: BookLayoutStyle;
   page: BookPageStyle;
+  coverArtwork?: CoverArtwork;
 }
 
 export const DEFAULT_BOOK_DESIGN: BookDesign = {
@@ -144,6 +172,8 @@ export const DEFAULT_BOOK_DESIGN: BookDesign = {
     pageNumber: true,
     columnRules: true,
     titlePage: true,
+    border: 'none',
+    pattern: 'none',
   },
 };
 
@@ -160,6 +190,10 @@ export interface BookProject {
   writingDirection: 'ltr' | 'rtl';
   writing: BookWritingSection[];
   design: BookDesign;
+  /** References to the reusable design library, when the book was created from it. */
+  coverDesignId?: string;
+  layoutDesignId?: string;
+  pageDesignId?: string;
   createdAt: string;
   updatedAt: string;
   builtAt?: string;
@@ -234,6 +268,9 @@ export function loadBooks(familyId: string): BookProject[] {
           coverPalette: book.design?.coverPalette ?? {},
           layout: { ...DEFAULT_BOOK_DESIGN.layout, ...(book.design?.layout ?? {}) },
           page: { ...DEFAULT_BOOK_DESIGN.page, ...(book.design?.page ?? {}) },
+          ...(book.design?.coverArtwork
+            ? { coverArtwork: book.design.coverArtwork }
+            : {}),
         },
       }))
       .map((book) => {
@@ -352,19 +389,45 @@ export function formBookPages(project: BookProject): BookPage[] {
   return pages;
 }
 
-export function splitBookWriting(body: string): string[] {
+export function splitBookWriting(body: string, maxLength = 420): string[] {
   const normalized = body.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
-  const MAX = 420;
+  const pages = normalized.split(BOOK_PAGE_BREAK);
   const chunks: string[] = [];
-  let rest = normalized;
-  while (rest.length > MAX) {
-    let cut = MAX;
-    const paragraph = rest.lastIndexOf('\n', MAX);
-    if (paragraph > MAX * 0.55) cut = paragraph;
-    chunks.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trimStart();
+  const MAX = Math.max(120, Math.floor(maxLength));
+  for (const source of pages) {
+    let rest = source.trim();
+    while (rest.length > MAX) {
+      let cut = MAX;
+      const paragraph = rest.lastIndexOf('\n', MAX);
+      if (paragraph > MAX * 0.55) cut = paragraph;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trimStart();
+    }
+    if (rest) chunks.push(rest);
   }
-  if (rest) chunks.push(rest);
   return chunks;
+}
+
+/**
+ * Page boundaries for the 3D writing desk. Explicit form-feed breaks always
+ * win and empty pages are preserved so that adding a blank page really creates
+ * somewhere to write. Legacy bodies without breaks are paginated by length.
+ */
+export function writingPages(body: string): string[] {
+  const normalized = (body ?? '').replace(/\r\n/g, '\n');
+  if (normalized.includes(BOOK_PAGE_BREAK)) {
+    return normalized.split(BOOK_PAGE_BREAK);
+  }
+  const chunks = splitBookWriting(normalized, WRITING_DESK_PAGE_CAPACITY);
+  return chunks.length ? chunks : [''];
+}
+
+export function joinWritingPages(pages: string[]): string {
+  return pages.join(BOOK_PAGE_BREAK);
+}
+
+/** Character count without page breaks or layout whitespace. */
+export function writingCharacterCount(body: string): number {
+  return (body ?? '').replace(/\f/g, '').replace(/\s/g, '').length;
 }

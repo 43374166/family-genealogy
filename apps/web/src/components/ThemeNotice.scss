@@ -1,0 +1,97 @@
+.theme-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--line));
+  border-left: 3px solid var(--primary);
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--primary-soft) 74%, var(--surface));
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.theme-notice__icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  margin-top: 1px;
+  border-radius: 7px;
+  color: var(--primary-deep);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.theme-notice__body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.theme-notice__body strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.theme-notice__body > span {
+  color: var(--ink-soft);
+}
+
+.theme-notice__action {
+  flex: none;
+  align-self: center;
+}
+
+.theme-notice--success {
+  border-color: color-mix(in srgb, var(--jade) 24%, var(--line));
+  border-left-color: var(--jade);
+  background: color-mix(in srgb, var(--jade-soft) 76%, var(--surface));
+}
+
+.theme-notice--success .theme-notice__icon {
+  color: var(--jade);
+  background: color-mix(in srgb, var(--jade) 13%, transparent);
+}
+
+.theme-notice--warning {
+  border-color: color-mix(in srgb, var(--gold) 28%, var(--line));
+  border-left-color: var(--gold);
+  background: color-mix(in srgb, var(--gold-soft) 84%, var(--surface));
+}
+
+.theme-notice--warning .theme-notice__icon {
+  color: #9c6d20;
+  background: color-mix(in srgb, var(--gold) 15%, transparent);
+}
+
+.theme-notice--danger {
+  border-color: color-mix(in srgb, var(--cinnabar) 25%, var(--line));
+  border-left-color: var(--cinnabar);
+  background: color-mix(in srgb, var(--cinnabar-soft) 82%, var(--surface));
+}
+
+.theme-notice--danger .theme-notice__icon {
+  color: var(--cinnabar);
+  background: color-mix(in srgb, var(--cinnabar) 13%, transparent);
+}
+
+body[theme-mode='dark'] .theme-notice--warning .theme-notice__icon {
+  color: var(--gold);
+}
+
+@media (max-width: 640px) {
+  .theme-notice {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .theme-notice__action {
+    width: 100%;
+    padding-left: 32px;
+  }
+}

@@ -121,6 +121,20 @@ class ApiClient {
     return ApiMe.fromJson(body);
   }
 
+  Future<ApiBillingOverview> billingOverview() async {
+    final body = await _request('GET', '/api/v1/billing');
+    return ApiBillingOverview.fromJson(body);
+  }
+
+  Future<ApiBillingCheckout> createBillingCheckout(String planCode) async {
+    final body = await _request(
+      'POST',
+      '/api/v1/billing/checkout',
+      body: {'planCode': planCode},
+    );
+    return ApiBillingCheckout.fromJson(body);
+  }
+
   Future<void> uploadAvatar({
     required String personId,
     required List<int> bytes,

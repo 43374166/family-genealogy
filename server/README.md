@@ -39,6 +39,17 @@
 - `GET /api/v1/auth/qr/{id}?secret=`（轮询；首次确认后签发会话）
 - `POST /api/v1/auth/qr/{id}/scan|confirm`（手机登录后扫码/确认）
 - `POST /api/v1/auth/qr/{id}/cancel`（浏览器/手机取消）
+- `GET /api/v1/billing`（家族当前套餐、用量与最近订单）
+- `POST /api/v1/billing/checkout`（仅 owner；mock、人工确认或外部支付网关）
+- `POST /api/v1/billing/webhook`（外部支付 HMAC 回调）
+- `GET /api/v1/billing/admin/overview|families|orders`（会员运营台，需登录会话 +
+  `X-Billing-Admin-Token`）
+- `GET /api/v1/billing/admin/dashboard|users|audit|pending|system`（运营总览、
+  用户安全、审计、待办和系统监控）
+- `PATCH /api/v1/billing/admin/users/{id}/status`（停用/恢复用户）
+- `POST /api/v1/billing/admin/users/{id}/revoke-sessions`（强制退出用户会话）
+- `PATCH /api/v1/billing/admin/families/{id}/subscription`（人工调整套餐、到期时间与状态）
+- `POST /api/v1/billing/admin/orders/{id}/approve|refund`（人工确认到账或退款）
 - `GET /api/v1/invites`、`POST /api/v1/invites`（仅 owner；可邀请普通成员或指定家支的分支管理员）
 - `POST /api/v1/bind-requests`（成员申请绑定族谱人物）
 - `GET /api/v1/bind-requests?status=&mine=`
@@ -73,6 +84,40 @@
 多个家族，会话记录当前 `active_family_id`，登录默认恢复上次使用的家族，并可通过
 `/auth/switch-family` 切换。绑定人物走 `bind-requests`，通过后写入
 `family_memberships.person_id`。
+
+## 家族会员与支付
+
+会员按家族生效，只有 owner 能购买或续费，其他成员共享权益且无需单独付费。
+`GET /me` 同时返回当前套餐和 `entitlements`，Web 端据此显示套餐并拦截会员功能。
+当前套餐：
+
+- 私藏版：免费，100 位人物、10 个账号、2 GB 影像。
+- 家谱会员：`¥199/年`，1,000 位人物、100 个账号、20 GB，支持分支管理员、
+  3D 谱书设计与高清导出、族谱高清导出和人物关系网。
+- 宗族版：`¥699/年`，5,000 位人物、500 个账号、100 GB，包含家谱会员全部权益，
+  并支持定制与旧谱迁移协助。
+
+免费版新增人物、邀请或加入账号、照片存储等会受套餐上限约束；会员专属 API
+返回 `403 MEMBERSHIP_REQUIRED`，人数或存储达到上限分别返回
+`PLAN_PEOPLE_LIMIT`、`PLAN_MEMBER_LIMIT` 或 `PLAN_STORAGE_LIMIT`。
+
+`PAYMENT_PROVIDER` 支持四种模式：
+
+- `disabled`：默认，支付接口关闭。
+- `mock`：模拟真实下单和权益开通，不扣款，适合联调。
+- `manual`：创建待支付订单，管理员通过带 `X-Billing-Admin-Token` 的接口确认到账。
+- `external`：跳转外部收银台；回调使用 HMAC-SHA256，签名输入为
+  `<timestamp>.<raw-body>`，请求头为 `X-Payment-Timestamp` 与
+  `X-Payment-Signature`。接入微信/支付宝网关时，只需让真实网关适配该协议。
+
+外部支付配置见 [`.env.example`](.env.example) 中的 `PAYMENT_*` 与
+`BILLING_ADMIN_TOKEN`。所有订单、回调事件和权益开通均落库，重复回调按
+`provider + eventId` 幂等处理。
+
+运营后台的系统监控包括 Go 运行时、请求计数与 P50/P95/P99 延迟、MySQL Ping 和
+连接池、服务器 Load/内存/磁盘、备份状态与自动告警。进程请求指标在 API 重启后
+重新计数；业务统计、运营操作审计和备份状态分别持久化到 MySQL 与服务器文件。
+
 分支管理员由 owner 通过邀请码指定家支，或在“分支管理员”页任命已有成员；默认含
 下级支。owner/admin 可直接编辑人物姓名、性别、世代、家支、生卒、籍贯、职业、教育和
 生平，并可删除错误亲属关系后重新添加；删除关系只删关系边，不删除人物。管理员只能

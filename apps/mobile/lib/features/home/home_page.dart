@@ -9,6 +9,7 @@ import '../../models/family_member.dart';
 import '../../services/api_client.dart';
 import '../../services/api_models.dart';
 import '../../services/app_session.dart';
+import '../books/books_page.dart';
 import '../family/bind_person_page.dart';
 import '../gallery/gallery_page.dart';
 import 'anniversary_widgets.dart';
@@ -207,6 +208,11 @@ class _HomePageState extends State<HomePage> {
                         onRequests: () => _open(context, const RequestsPage()),
                         onGallery: () => _open(context, const GalleryPage()),
                         onStories: () => _open(context, const StoriesPage()),
+                      ),
+                      const SizedBox(height: 14),
+                      _BooksEntry(
+                        enabled: session.hasFeature('bookDesign'),
+                        onTap: () => _open(context, const BooksPage()),
                       ),
                       const SizedBox(height: 14),
                       AnniversarySection(
@@ -710,6 +716,132 @@ class _SummaryItem extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BooksEntry extends StatelessWidget {
+  const _BooksEntry({required this.enabled, required this.onTap});
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 15, 13, 15),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFF5ECD9), Color(0xFFE5EFEB)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE3DAC5)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0C20323B),
+                  blurRadius: 14,
+                  offset: Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 58,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFA6493E), Color(0xFF75332E)],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x2E8B3730),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.menu_book_rounded,
+                    size: 24,
+                    color: Color(0xFFFFF2D9),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '谱书书写',
+                        style: TextStyle(
+                          fontFamily: AppTheme.serifFamily,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF3F372E),
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '分章节写下谱序、世系源流与家训，自动保存并生成 PDF',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          height: 1.45,
+                          color: Color(0xFF7E7362),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  children: [
+                    if (!enabled)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.goldSoft,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: const Text(
+                          '会员',
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF8D6531),
+                          ),
+                        ),
+                      ),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
+                      color: Color(0xFF8C7B66),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -29,6 +29,24 @@ func (a *API) joinFamily(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_INVITE", "a valid invite code is required")
 		return
 	}
+	familyID, inviteRole, err := a.Store.InviteFamilyAndRole(
+		r.Context(), payload.InviteCode,
+	)
+	if errors.Is(err, store.ErrNotFound) {
+		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_INVITE", "invite code is invalid or expired")
+		return
+	}
+	if err != nil {
+		a.writeAccessError(w, r, err)
+		return
+	}
+	if !a.ensureMemberCapacity(w, r, familyID, 1) {
+		return
+	}
+	if inviteRole == "admin" &&
+		!a.requireBillingFeature(w, r, familyID, "branchAdmin") {
+		return
+	}
 	outcome, err := a.Store.JoinFamilyWithInvite(
 		r.Context(), principal.User.ID, payload.InviteCode, auditMeta(r),
 	)

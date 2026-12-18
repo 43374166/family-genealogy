@@ -87,11 +87,17 @@ func (a *API) createFamily(w http.ResponseWriter, r *http.Request) {
 		a.writeAccessError(w, r, err)
 		return
 	}
+	billing, err := a.billingAccess(r.Context(), family.ID)
+	if err != nil {
+		a.writeAccessError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, model.Me{
 		User:       principal.User,
 		Membership: *membership,
 		Family:     *family,
 		Families:   families,
+		Billing:    billing,
 	})
 }
 
@@ -123,10 +129,16 @@ func (a *API) switchFamily(w http.ResponseWriter, r *http.Request) {
 		a.writeAccessError(w, r, err)
 		return
 	}
+	billing, err := a.billingAccess(r.Context(), family.ID)
+	if err != nil {
+		a.writeAccessError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, model.Me{
 		User:       principal.User,
 		Membership: *membership,
 		Family:     *family,
 		Families:   families,
+		Billing:    billing,
 	})
 }

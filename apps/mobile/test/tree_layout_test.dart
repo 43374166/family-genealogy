@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:family_tree/features/tree/tree_layout.dart';
@@ -93,53 +95,54 @@ void main() {
     expect(layout.edges, isNotEmpty);
     expect(layout.placementFor('e')!.person.fullName, '陈戊');
 
-    // Both parents drop from the centre of their cards onto one shared sibling
-    // bar; each child has a single drop from that bar.
+    // Every parent-to-child line is a complete PC-style rounded connector: it
+    // leaves the exact bottom centre of that parent's card and arrives at the
+    // exact top centre of the child's card.
     final father = layout.placementFor('a')!;
     final mother = layout.placementFor('b')!;
     final child = layout.placementFor('c')!;
 
-    bool fromPoint(TreeEdge edge, Offset point) =>
-        (edge.points.first.dx - point.dx).abs() < 0.1 &&
-        (edge.points.first.dy - point.dy).abs() < 0.1;
-    expect(
-      layout.edges.any(
-        (edge) =>
-            fromPoint(edge, Offset(father.center.dx, father.rect.bottom)) &&
-            edge.points[1].dx == father.center.dx,
-      ),
-      isTrue,
-      reason: 'father line must leave the card centre',
-    );
-    expect(
-      layout.edges.any(
-        (edge) =>
-            fromPoint(edge, Offset(mother.center.dx, mother.rect.bottom)) &&
-            edge.points[1].dx == mother.center.dx,
-      ),
-      isTrue,
-      reason: 'mother line must leave the card centre',
-    );
+    bool startsAt(TreeEdge edge, TreePersonPlacement parent) =>
+        (edge.source.dx - parent.center.dx).abs() < 0.1 &&
+        (edge.source.dy - parent.rect.bottom).abs() < 0.1;
+    bool endsAt(TreeEdge edge, TreePersonPlacement child) =>
+        (edge.target.dx - child.center.dx).abs() < 0.1 &&
+        (edge.target.dy - child.rect.top).abs() < 0.1;
 
-    final childEdges = layout.edges
-        .where(
-          (edge) =>
-              (edge.points.last.dx - child.center.dx).abs() < 0.1 &&
-              (edge.points.last.dy - child.rect.top).abs() < 0.1,
-        )
-        .toList();
-    expect(childEdges.length, 1);
-    expect(childEdges.single.points.first.dx, closeTo(child.center.dx, 0.1));
-    final bridgeMidX = (father.rect.right + mother.rect.left) / 2;
-    expect(
-      layout.unionNodes.any(
-        (point) =>
-            (point.dx - bridgeMidX).abs() < 0.1 &&
-            (point.dy - father.center.dy).abs() < 0.1,
-      ),
-      isFalse,
-      reason: 'no vertical line should hang from the marriage bridge centre',
+    final fatherEdge = layout.edges.singleWhere(
+      (edge) => startsAt(edge, father) && endsAt(edge, child),
     );
+    final motherEdge = layout.edges.singleWhere(
+      (edge) => startsAt(edge, mother) && endsAt(edge, child),
+    );
+    double expectedBar(TreePersonPlacement parent, double nudge) {
+      final sourceY = parent.rect.bottom;
+      final targetY = child.rect.top;
+      return math
+          .max(
+            sourceY + 24,
+            math.min(
+              targetY - 20,
+              sourceY + (targetY - sourceY) * 0.46 - 12 + nudge,
+            ),
+          )
+          .toDouble();
+    }
+
+    expect(fatherEdge.barY, closeTo(expectedBar(father, -2), 0.01));
+    expect(motherEdge.barY, closeTo(expectedBar(mother, 2), 0.01));
+    expect(fatherEdge.gender, 'male');
+    expect(motherEdge.gender, 'female');
+    expect(
+      layout.edges.every(
+        (edge) =>
+            layout.placements.any((placement) => startsAt(edge, placement)) &&
+            layout.placements.any((placement) => endsAt(edge, placement)),
+      ),
+      isTrue,
+      reason: 'every connector must originate from another card centre',
+    );
+    expect(layout.coupleLinks, isNotEmpty);
 
     for (final generation in layout.generations) {
       final row =
@@ -228,49 +231,49 @@ void main() {
         return layout.edges
             .where(
               (edge) =>
-                  (edge.points.last.dx - child.center.dx).abs() < 0.1 &&
-                  (edge.points.last.dy - child.rect.top).abs() < 0.1,
+                  (edge.target.dx - child.center.dx).abs() < 0.1 &&
+                  (edge.target.dy - child.rect.top).abs() < 0.1,
             )
             .toList();
       }
 
       final firstEdges = edgesFor('c1');
       final secondEdges = edgesFor('c2');
-      expect(firstEdges.length, 1);
-      expect(secondEdges.length, 1);
+      expect(firstEdges.length, 2);
+      expect(secondEdges.length, 2);
 
-      final fatherTrunks = layout.edges
+      final fatherEdges = layout.edges
           .where(
             (edge) =>
-                (edge.points.first.dy - husband.rect.bottom).abs() < 0.1 &&
-                edge.points.first.dx >= husband.rect.left &&
-                edge.points.first.dx <= husband.rect.right,
+                (edge.source.dx - husband.center.dx).abs() < 0.1 &&
+                (edge.source.dy - husband.rect.bottom).abs() < 0.1,
           )
           .toList();
-      expect(fatherTrunks.length, 2);
+      expect(fatherEdges.length, 2);
       expect(
-        (fatherTrunks[0].points.first.dx - fatherTrunks[1].points.first.dx)
-            .abs(),
-        greaterThan(10),
-        reason: 'different wives need separate father anchors',
+        fatherEdges.every(
+          (edge) => (edge.source.dx - husband.center.dx).abs() < 0.01,
+        ),
+        isTrue,
+        reason: 'the father line must always leave the centre of his own card',
       );
 
       for (final wife in wives) {
         expect(
           layout.edges.any(
             (edge) =>
-                (edge.points.first.dx - wife.center.dx).abs() < 0.1 &&
-                (edge.points.first.dy - wife.rect.bottom).abs() < 0.1,
+                (edge.source.dx - wife.center.dx).abs() < 0.1 &&
+                (edge.source.dy - wife.rect.bottom).abs() < 0.1,
           ),
           isTrue,
           reason: 'each mother must connect from her card centre',
         );
       }
 
-      final firstDrop = firstEdges.single;
-      final secondDrop = secondEdges.single;
+      final firstDrop = firstEdges.first;
+      final secondDrop = secondEdges.first;
       expect(
-        (firstDrop.points.first.dy - secondDrop.points.first.dy).abs(),
+        (firstDrop.barY - secondDrop.barY).abs(),
         greaterThan(0),
         reason: 'different wives need staggered sibling bars',
       );

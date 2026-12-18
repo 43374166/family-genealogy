@@ -1,7 +1,15 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,10 +19,15 @@ import '../../models/family_member.dart';
 import '../../services/api_client.dart';
 import '../../services/api_models.dart';
 import '../../services/app_session.dart';
+import '../billing/billing_page.dart';
 import '../family/bind_person_page.dart';
 import '../person/api_person_detail_page.dart';
 import '../search/member_search_page.dart';
+import 'relationship_network_model.dart';
+import 'relationship_network_view.dart';
 import 'tree_layout.dart';
+
+enum TreeViewMode { lineage, network }
 
 class TreePage extends StatefulWidget {
   const TreePage({super.key, required this.onBack});
@@ -29,6 +42,9 @@ class TreePageState extends State<TreePage>
     with SingleTickerProviderStateMixin {
   static const double _detailReserve = 154;
   final TransformationController _transformation = TransformationController();
+  final GlobalKey _treeBoundaryKey = GlobalKey();
+  final GlobalKey<RelationshipNetworkViewState> _networkKey =
+      GlobalKey<RelationshipNetworkViewState>();
   late final AnimationController _zoomController;
   Animation<Matrix4>? _zoomAnimation;
 
@@ -39,8 +55,10 @@ class TreePageState extends State<TreePage>
   TreeLayout? _layout;
   Map<String, FamilyMember> _membersById = const {};
   String? _treeFamilyId;
+  TreeViewMode _viewMode = TreeViewMode.lineage;
   bool _didInitialFocus = false;
   bool _initialFocusScheduled = false;
+  bool _exporting = false;
 
   FamilyMember? get _selected =>
       _selectedId == null ? null : _membersById[_selectedId];
@@ -56,6 +74,68 @@ class TreePageState extends State<TreePage>
   void _clearSelection() {
     if (_selectedId == null) return;
     setState(() => _selectedId = null);
+  }
+
+  Future<void> _showMembershipPrompt({
+    required String title,
+    required String description,
+  }) async {
+    final openBilling = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title, style: AppTheme.serif(fontSize: 19)),
+        content: Text(
+          '$description\n\n当前家族：${SessionScope.of(context).family?.name ?? '当前家族'}。族长开通后，全家人共享权益。',
+          style: const TextStyle(
+            fontSize: 12,
+            height: 1.65,
+            color: AppColors.inkSoft,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('暂不'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('查看会员套餐'),
+          ),
+        ],
+      ),
+    );
+    if (openBilling == true && mounted) {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const BillingPage()));
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _switchViewMode(TreeViewMode mode) {
+    if (mode == _viewMode) return;
+    if (mode == TreeViewMode.network &&
+        !SessionScope.of(context).hasFeature('relationNetwork')) {
+      _showMembershipPrompt(
+        title: '人物关系网是家谱会员专享',
+        description: '在世代长卷之外查看亲子与婚姻关系全景，拖动节点整理布局并导出高清关系图。',
+      );
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() => _viewMode = mode);
+    if (mode == TreeViewMode.network) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final focus =
+            _selectedId ?? SessionScope.of(context).membership?.personId;
+        if (focus != null) {
+          _networkKey.currentState?.centerOnPerson(focus);
+        } else {
+          _networkKey.currentState?.fitAll(animate: false);
+        }
+      });
+    }
   }
 
   Future<void> _refreshTree() async {
@@ -77,6 +157,162 @@ class TreePageState extends State<TreePage>
     }
   }
 
+  Future<void> _showExportSheet() async {
+    if (_layout == null || _exporting) return;
+    if (!SessionScope.of(context).hasFeature('treeExport')) {
+      await _showMembershipPrompt(
+        title: '高清导出是家谱会员专享',
+        description: '开通后可将当前族谱或人物关系网导出为高清 PNG 或 A3 PDF。',
+      );
+      return;
+    }
+    final familyName = SessionScope.of(context).family?.name ?? '家族';
+    final isNetwork = _viewMode == TreeViewMode.network;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                child: Text(
+                  isNetwork ? '导出人物关系网' : '导出完整族谱',
+                  style: AppTheme.serif(fontSize: 20),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: const Text('分享高清 PNG'),
+                subtitle: const Text('适合微信查看、保存或交给文印店'),
+                onTap: () => Navigator.pop(context, 'png'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('分享 A3 PDF'),
+                subtitle: const Text('适合归档、分享和大幅面打印'),
+                onTap: () => Navigator.pop(context, 'pdf'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.print_outlined),
+                title: const Text('直接打印'),
+                subtitle: const Text('打开系统打印面板'),
+                onTap: () => Navigator.pop(context, 'print'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action == null) return;
+    setState(() => _exporting = true);
+    try {
+      final capture = isNetwork
+          ? await _captureNetworkPng()
+          : await _captureTreePng();
+      if (!mounted) return;
+      final filename =
+          '${_safeFilename(familyName)}-${isNetwork ? '人物关系网' : '族谱'}';
+      switch (action) {
+        case 'png':
+          final directory = await getTemporaryDirectory();
+          final file = File('${directory.path}/$filename.png');
+          await file.writeAsBytes(capture.bytes, flush: true);
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(file.path, mimeType: 'image/png')],
+              text: '$familyName · ${isNetwork ? '人物关系网' : '族谱'}',
+            ),
+          );
+          break;
+        case 'pdf':
+          final pdfBytes = await _treePdf(capture);
+          await Printing.sharePdf(bytes: pdfBytes, filename: '$filename.pdf');
+          break;
+        case 'print':
+          final pdfBytes = await _treePdf(capture);
+          await Printing.layoutPdf(
+            name: filename,
+            onLayout: (_) async => pdfBytes,
+          );
+          break;
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('导出失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<({Uint8List bytes, int width, int height})>
+  _captureNetworkPng() async {
+    final bytes = await _networkKey.currentState?.capturePng();
+    if (bytes == null) throw StateError('关系网画布尚未准备好');
+    return (
+      bytes: bytes,
+      width: (networkWorldWidth * 2).round(),
+      height: (networkWorldHeight * 2).round(),
+    );
+  }
+
+  Future<({Uint8List bytes, int width, int height})> _captureTreePng() async {
+    final boundary =
+        _treeBoundaryKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary == null) throw StateError('族谱画布尚未准备好');
+    await WidgetsBinding.instance.endOfFrame;
+    final maxDimension = math.max(
+      _layout?.width ?? boundary.size.width,
+      _layout?.height ?? boundary.size.height,
+    );
+    final pixelRatio = (12000 / math.max(1, maxDimension))
+        .clamp(1.0, 5.0)
+        .toDouble();
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final width = image.width;
+    final height = image.height;
+    image.dispose();
+    if (data == null) throw StateError('无法生成 PNG 数据');
+    return (bytes: data.buffer.asUint8List(), width: width, height: height);
+  }
+
+  Future<Uint8List> _treePdf(
+    ({Uint8List bytes, int width, int height}) capture,
+  ) async {
+    final document = pw.Document();
+    final image = pw.MemoryImage(capture.bytes);
+    final landscape = capture.width >= capture.height;
+    document.addPage(
+      pw.Page(
+        pageFormat: landscape
+            ? PdfPageFormat.a3.landscape
+            : PdfPageFormat.a3.portrait,
+        margin: const pw.EdgeInsets.all(18),
+        build: (context) =>
+            pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)),
+      ),
+    );
+    return document.save();
+  }
+
+  String _safeFilename(String value) {
+    final cleaned = value
+        .trim()
+        .replaceAll(RegExp(r'[\\/:*?"<>|]+'), '-')
+        .replaceAll(RegExp(r'\s+'), '-')
+        .replaceAll(RegExp('-+'), '-');
+    return cleaned.isEmpty ? 'family-tree' : cleaned;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -86,6 +322,7 @@ class TreePageState extends State<TreePage>
     _didInitialFocus = false;
     _selectedId = null;
     _focusGeneration = null;
+    _viewMode = TreeViewMode.lineage;
     _scheduleInitialFocus();
   }
 
@@ -187,6 +424,11 @@ class TreePageState extends State<TreePage>
                     onSelf: _focusSelf,
                     onRefresh: _refreshTree,
                   ),
+                  _TreeViewSwitch(
+                    mode: _viewMode,
+                    networkEnabled: session.hasFeature('relationNetwork'),
+                    onChanged: _switchViewMode,
+                  ),
                   _GenerationFilters(
                     generations: layout.generations,
                     selected: _focusGeneration,
@@ -199,89 +441,127 @@ class TreePageState extends State<TreePage>
             Expanded(
               child: Stack(
                 children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(color: Color(0xFFF7F7F2)),
-                      child: Image.asset(
-                        'assets/images/tree_paper.jpg',
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            const Color(0xFFFBFBF7).withValues(alpha: 0.22),
-                            Colors.transparent,
-                            AppColors.background.withValues(alpha: 0.60),
-                          ],
-                          stops: const [0, 0.78, 1],
+                  if (_viewMode == TreeViewMode.lineage) ...[
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF7F7F2),
+                        ),
+                        child: Image.asset(
+                          'assets/images/tree_paper.jpg',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          filterQuality: FilterQuality.medium,
                         ),
                       ),
                     ),
-                  ),
-                  Positioned.fill(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final size = Size(
-                          constraints.maxWidth,
-                          constraints.maxHeight,
-                        );
-                        _maybeScheduleFit(size);
-                        return ClipRect(
-                          child: InteractiveViewer(
-                            transformationController: _transformation,
-                            constrained: false,
-                            boundaryMargin: const EdgeInsets.all(140),
-                            minScale: 0.16,
-                            maxScale: 2.0,
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.topLeft,
-                            onInteractionStart: (_) => _zoomController.stop(),
-                            child: SizedBox(
-                              width: layout.width,
-                              height: layout.height,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      painter: _TreeLinesPainter(
-                                        edges: layout.edges,
-                                        unionNodes: layout.unionNodes,
-                                        branchNodes: layout.branchNodes,
-                                      ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              const Color(0xFFFBFBF7).withValues(alpha: 0.22),
+                              Colors.transparent,
+                              AppColors.background.withValues(alpha: 0.60),
+                            ],
+                            stops: const [0, 0.78, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_viewMode == TreeViewMode.network)
+                    Positioned.fill(
+                      child: RelationshipNetworkView(
+                        key: _networkKey,
+                        tree: session.tree!,
+                        layout: layout,
+                        focusGeneration: _focusGeneration,
+                        selectedPersonId: selected?.id,
+                        currentPersonId: session.membership?.personId,
+                        onSelectPerson: (person) {
+                          setState(() => _selectedId = person.id);
+                        },
+                        onClearSelection: _clearSelection,
+                        onFitAll: () {
+                          if (_focusGeneration != null) {
+                            setState(() => _focusGeneration = null);
+                          }
+                        },
+                      ),
+                    )
+                  else
+                    Positioned.fill(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final size = Size(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          );
+                          _maybeScheduleFit(size);
+                          return ClipRect(
+                            child: InteractiveViewer(
+                              transformationController: _transformation,
+                              constrained: false,
+                              boundaryMargin: const EdgeInsets.all(140),
+                              minScale: 0.16,
+                              maxScale: 2.0,
+                              clipBehavior: Clip.none,
+                              alignment: Alignment.topLeft,
+                              onInteractionStart: (_) => _zoomController.stop(),
+                              child: RepaintBoundary(
+                                key: _treeBoundaryKey,
+                                child: ColoredBox(
+                                  color: const Color(0xFFF7F7F2),
+                                  child: SizedBox(
+                                    width: layout.width,
+                                    height: layout.height,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Positioned.fill(
+                                          child: CustomPaint(
+                                            painter: _TreeLinesPainter(
+                                              edges: layout.edges,
+                                              coupleLinks: layout.coupleLinks,
+                                            ),
+                                          ),
+                                        ),
+                                        _GenerationRail(
+                                          selectedGeneration:
+                                              selected?.generation ?? -1,
+                                          focusGeneration: _focusGeneration,
+                                          labels: layout.generationLabels,
+                                        ),
+                                        for (final placement
+                                            in layout.placements)
+                                          _buildNode(placement),
+                                      ],
                                     ),
                                   ),
-                                  _GenerationRail(
-                                    selectedGeneration:
-                                        selected?.generation ?? -1,
-                                    focusGeneration: _focusGeneration,
-                                    labels: layout.generationLabels,
-                                  ),
-                                  for (final placement in layout.placements)
-                                    _buildNode(placement),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
                   Positioned(
                     right: 12,
                     bottom: selected == null ? 16 : 170,
                     child: _ZoomControls(
-                      onZoomIn: () => _zoomBy(1.22),
-                      onZoomOut: () => _zoomBy(1 / 1.22),
-                      onReset: _resetView,
+                      onExport: _showExportSheet,
+                      onZoomIn: () => _viewMode == TreeViewMode.network
+                          ? _networkKey.currentState?.zoomBy(1.22)
+                          : _zoomBy(1.22),
+                      onZoomOut: () => _viewMode == TreeViewMode.network
+                          ? _networkKey.currentState?.zoomBy(1 / 1.22)
+                          : _zoomBy(1 / 1.22),
+                      onReset: () => _viewMode == TreeViewMode.network
+                          ? _networkKey.currentState?.fitActive(animate: true)
+                          : _resetView(),
                     ),
                   ),
                   Positioned(
@@ -459,6 +739,18 @@ class TreePageState extends State<TreePage>
       return;
     }
     if (!silent) HapticFeedback.selectionClick();
+    if (_viewMode == TreeViewMode.network) {
+      setState(() {
+        _focusGeneration = null;
+        _selectedId = linkedId;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _networkKey.currentState?.centerOnPerson(linkedId, animate: animate);
+        }
+      });
+      return;
+    }
     setState(() {
       _focusGeneration = null;
       _selectedId = linkedId;
@@ -525,6 +817,15 @@ class TreePageState extends State<TreePage>
       _focusGeneration = generation;
       _selectedId = null;
     });
+
+    if (_viewMode == TreeViewMode.network) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _networkKey.currentState?.fitActive(animate: true);
+        }
+      });
+      return;
+    }
 
     if (generation == null) {
       _applyFit(animate: true);
@@ -661,6 +962,140 @@ class TreePageState extends State<TreePage>
               child: const Text('显示全部世代', style: TextStyle(fontSize: 12)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TreeViewSwitch extends StatelessWidget {
+  const _TreeViewSwitch({
+    required this.mode,
+    required this.networkEnabled,
+    required this.onChanged,
+  });
+
+  final TreeViewMode mode;
+  final bool networkEnabled;
+  final ValueChanged<TreeViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 2),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEDF1F1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE3E8E9)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _TreeViewSwitchItem(
+                label: '世代长卷',
+                icon: Icons.account_tree_rounded,
+                active: mode == TreeViewMode.lineage,
+                onTap: () => onChanged(TreeViewMode.lineage),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Expanded(
+              child: _TreeViewSwitchItem(
+                label: '人物关系网',
+                icon: Icons.hub_rounded,
+                active: mode == TreeViewMode.network,
+                locked: !networkEnabled,
+                onTap: () => onChanged(TreeViewMode.network),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TreeViewSwitchItem extends StatelessWidget {
+  const _TreeViewSwitchItem({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+    this.locked = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: active
+                ? const [
+                    BoxShadow(
+                      color: Color(0x10203A44),
+                      blurRadius: 7,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: active ? AppColors.primary : AppColors.inkMuted,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? AppColors.primary : AppColors.inkSoft,
+                ),
+              ),
+              if (locked) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.goldSoft,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    '会员',
+                    style: TextStyle(
+                      height: 1,
+                      fontSize: 7.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF8D6531),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -903,76 +1338,105 @@ class _GenerationFilters extends StatelessWidget {
 }
 
 class _TreeLinesPainter extends CustomPainter {
-  _TreeLinesPainter({
-    required this.edges,
-    required this.unionNodes,
-    required this.branchNodes,
-  });
+  _TreeLinesPainter({required this.edges, required this.coupleLinks});
 
   final List<TreeEdge> edges;
-  final List<Offset> unionNodes;
-  final List<Offset> branchNodes;
+  final List<TreeCoupleLink> coupleLinks;
 
-  static const List<Color> _edgeColors = [
-    Color(0xFF3F6E9E),
-    Color(0xFF3A8D70),
-    Color(0xFFC08A32),
-    Color(0xFFB45D5A),
-    Color(0xFF7B67A8),
-  ];
+  static const Color _neutralEdge = Color(0x5754646D);
+  static const Color _maleEdge = Color(0x704A77A4);
+  static const Color _femaleEdge = Color(0x66B86670);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final glowPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.52)
+    final haloPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.62)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
+      ..strokeWidth = 3.6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    void drawPolyline(List<Offset> edge, Paint paint) {
-      final path = Path()..moveTo(edge.first.dx, edge.first.dy);
-      for (var i = 1; i < edge.length; i++) {
-        path.lineTo(edge[i].dx, edge[i].dy);
-      }
-      canvas.drawPath(path, glowPaint);
+    for (final edge in edges) {
+      final color = switch (edge.gender) {
+        'male' => _maleEdge,
+        'female' => _femaleEdge,
+        _ => _neutralEdge,
+      };
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final path = _familyPath(edge);
+      canvas.drawPath(path, haloPaint);
       canvas.drawPath(path, paint);
     }
 
-    for (final edge in edges) {
-      final color = _edgeColors[edge.colorSlot % _edgeColors.length];
-      final coloredPaint = Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      drawPolyline(edge.points, coloredPaint);
-    }
-
-    final unionFill = Paint()..color = const Color(0xFFFFFEFA);
-    final unionStroke = Paint()
-      ..color = const Color(0xFFB09875).withValues(alpha: 0.95)
+    final coupleLine = Paint()
+      ..color = AppColors.cinnabar.withValues(alpha: 0.25)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    for (final point in unionNodes) {
-      canvas.drawCircle(point, 3.6, unionFill);
-      canvas.drawCircle(point, 3.6, unionStroke);
-    }
-
-    final branchPaint = Paint()
-      ..color = const Color(0xFF9FB0B3).withValues(alpha: 0.62)
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    final coupleOuter = Paint()
+      ..color = AppColors.cinnabar.withValues(alpha: 0.14)
       ..style = PaintingStyle.fill;
-    for (final point in branchNodes) {
-      canvas.drawCircle(point, 2.2, branchPaint);
+    final coupleDot = Paint()
+      ..color = AppColors.cinnabar.withValues(alpha: 0.58)
+      ..style = PaintingStyle.fill;
+    for (final link in coupleLinks) {
+      canvas.drawLine(link.from, link.to, coupleLine);
+      final center = Offset(
+        (link.from.dx + link.to.dx) / 2,
+        (link.from.dy + link.to.dy) / 2,
+      );
+      canvas.drawCircle(center, 4.4, coupleOuter);
+      canvas.drawCircle(center, 2.2, coupleDot);
     }
+  }
+
+  Path _familyPath(TreeEdge edge) {
+    final source = edge.source;
+    final target = edge.target;
+    final barY = edge.barY;
+    final dx = target.dx - source.dx;
+    final path = Path()..moveTo(source.dx, source.dy);
+    if (dx.abs() < 1) {
+      path.lineTo(target.dx, target.dy);
+      return path;
+    }
+    final radius = math
+        .max(
+          2.0,
+          math.min(
+            8.0,
+            math.min(
+              dx.abs() / 2,
+              math.min(
+                (barY - source.dy).abs() / 2,
+                (target.dy - barY).abs() / 2,
+              ),
+            ),
+          ),
+        )
+        .toDouble();
+    final direction = dx > 0 ? 1.0 : -1.0;
+    path.lineTo(source.dx, barY - radius);
+    path.quadraticBezierTo(
+      source.dx,
+      barY,
+      source.dx + direction * radius,
+      barY,
+    );
+    path.lineTo(target.dx - direction * radius, barY);
+    path.quadraticBezierTo(target.dx, barY, target.dx, barY + radius);
+    path.lineTo(target.dx, target.dy);
+    return path;
   }
 
   @override
   bool shouldRepaint(_TreeLinesPainter oldDelegate) =>
-      oldDelegate.edges != edges ||
-      oldDelegate.unionNodes != unionNodes ||
-      oldDelegate.branchNodes != branchNodes;
+      oldDelegate.edges != edges || oldDelegate.coupleLinks != coupleLinks;
 }
 
 class _GenerationRail extends StatelessWidget {
@@ -1315,11 +1779,13 @@ class _PortraitWithDot extends StatelessWidget {
 
 class _ZoomControls extends StatelessWidget {
   const _ZoomControls({
+    required this.onExport,
     required this.onZoomIn,
     required this.onZoomOut,
     required this.onReset,
   });
 
+  final VoidCallback onExport;
   final VoidCallback onZoomIn;
   final VoidCallback onZoomOut;
   final VoidCallback onReset;
@@ -1342,6 +1808,8 @@ class _ZoomControls extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          _ZoomButton(icon: Icons.ios_share_rounded, onTap: onExport),
+          Container(width: 22, height: 1, color: AppColors.line),
           _ZoomButton(icon: Icons.add_rounded, onTap: onZoomIn),
           Container(width: 22, height: 1, color: AppColors.line),
           _ZoomButton(icon: Icons.remove_rounded, onTap: onZoomOut),

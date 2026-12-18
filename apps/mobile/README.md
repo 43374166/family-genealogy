@@ -4,6 +4,18 @@
 已经接 MySQL + Go 的真实 API；其他页面仍使用演示数据。APP 品牌不绑定任何姓氏，
 当前家庭由登录账户决定。
 
+当前版本：`0.48.0+60`。
+
+- “我的—家族会员”已接入家族套餐、用量、订单和模拟支付；真实支付可用时切换后端
+  `PAYMENT_PROVIDER=external`，App 会打开收银台，无需改变权益逻辑。
+- 族谱树支持“世代长卷 / 人物关系网”双视图：关系网可拖动节点、双指缩放、按世代聚焦、
+  查看人物摘要，并支持高清 PNG / A3 PDF 导出。
+- 世代长卷的父母子女连线与 Web 端使用同一套圆角直角折线：每条线从父母各自卡片底部
+  中点出发，落到子女卡片顶部中点；多配偶子女使用错层横杆。
+- “首页 / 我的—谱书书写”支持多部谱书、自由章节、从左往右或从右往左书写、本机自动保存、
+  A5 纸书预览和 PDF 分享。
+- 线上最新版下载：`https://family.fishdream.xyz/downloads/familytree-latest.apk`。
+
 ## 运行
 
 ```powershell
@@ -57,6 +69,10 @@ iOS 真机使用云端地址无需额外配置；如切回局域网 HTTP 调试�
 - `lib/features/family/web_login_confirm_page.dart`：展示电脑请求的 IP、归属城市、
   设备和有效期，由用户确认或取消。
 - `lib/features/tree/tree_layout.dart`：按 API 关系和世代计算的动态族谱布局。
+- `lib/features/tree/relationship_network_model.dart`：人物关系网的节点、亲子/配偶边和
+  确定性力导向布局。
+- `lib/features/tree/relationship_network_view.dart`：可拖拽、缩放、筛选和导出的关系网画布。
+- `lib/features/books/`：谱书模型、本机存储、章节书写、纸书预览和 PDF 导出。
 - `lib/data/demo_data.dart`：尚未接 API 的页面仍从这里读取演示数据。
 
 新增/编辑人物时可同时选择父亲、母亲和配偶：父亲列表只显示男性、母亲只显示女性，
@@ -108,11 +124,14 @@ python tool/generate_assets.py
 
 ## 已实现页面
 
-首页、族谱树、人物档案、成员查询、我的申请、资料申请、消息、我的、
-家族相册、家族故事；底部导航内的「添加」会打开动作面板。
+首页、族谱树（世代长卷 / 人物关系网）、人物档案、成员查询、我的申请、资料申请、消息、
+我的、家族会员、谱书书写、家族相册、家族故事；底部导航内的「添加」会打开动作面板。
 
 族谱树由 `tree_layout.dart` 按 API 的父母子女、配偶和世代关系实时计算坐标；
 新增家庭或成员时无需再修改固定坐标。
+族谱树连线遵循 Web 端 `familyEdgePath` 的几何规则，父母从各自卡片底部正中出发，
+子女从卡片顶部正中接入，夫妻卡片之间保留配偶连接点。人物关系网复用同一份族谱数据，
+以圆点显示成员、以带“父/母/配偶/离异”等标签的有向或无向连线显示关系。
 
 - Android 应用名：`家族族谱`
 - iOS 应用名：`FamilyTree`（Apple 签名对应用名有 ASCII 限制）
@@ -137,5 +156,7 @@ Artifact 保存。该包没有签名，不能直接安装到正常 iPhone，也�
 
 - Pixel 7 / Android 15 模拟器安装运行成功。
 - `flutter analyze` 无问题。
-- `flutter test` 15 项通过（Widget 冒烟、主题模式、父母/配偶关系同步、非本姓表单、多配偶树布局、生肖换算、服务器默认地址 + 演示关系一致性）。
+- `flutter test` 25 项通过（Widget 冒烟、主题模式、父母/配偶关系同步、非本姓表单、
+  与 PC 一致的树连线、多配偶树布局、关系网模型、谱书分页/存储、会员模型、生肖换算、
+  服务器默认地址 + 演示关系一致性）。
 - Debug APK：`build/app/outputs/flutter-apk/app-debug.apk`。

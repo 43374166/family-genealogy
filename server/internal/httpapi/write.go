@@ -177,6 +177,9 @@ func (a *API) createPerson(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_PERSON", err.Error())
 		return
 	}
+	if !a.ensurePeopleCapacity(w, r, principal.Family.ID, 1) {
+		return
+	}
 	if err := a.ensureBranchScope(
 		r.Context(), principal, []string{payload.BranchID},
 	); err != nil {

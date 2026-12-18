@@ -19,11 +19,17 @@ export function BookPageView({
   const showPageNumber = pageStyle?.pageNumber !== false;
   const columnRules = pageStyle?.columnRules !== false;
   const layout = project.design?.layout;
+  const border = pageStyle?.border ?? 'none';
+  const pattern = pageStyle?.pattern ?? 'none';
+  const artwork = project.design?.coverArtwork;
 
   if (page.kind === 'cover') {
+    const fullArtwork = Boolean(artwork?.dataUrl && artwork.includeText);
     return (
       <div
-        className={`${pageClass} book-cover book-cover--${cover.id} book-cover--pattern-${cover.pattern}`}
+        className={`${pageClass} book-cover book-cover--${cover.id} book-cover--pattern-${cover.pattern} ${
+          artwork?.dataUrl ? 'book-cover--artwork' : ''
+        } ${fullArtwork ? 'book-cover--artwork-full' : ''}`}
         style={
           {
             '--cover-bg': cover.background,
@@ -33,19 +39,34 @@ export function BookPageView({
           } as React.CSSProperties
         }
       >
-        <div className="book-cover__grain" />
-        <div className="book-cover__frame">
-          <span className="book-cover__family">{familyName}</span>
-          {project.hallName ? (
-            <span className="book-cover__hall">{project.hallName}</span>
-          ) : null}
-          <div className="book-cover__rule" />
-          <h1>{project.title}</h1>
-          <p>{project.subtitle}</p>
-          <div className="book-cover__seal">{surname || '家'}氏</div>
-          <small>{project.compiler}</small>
-        </div>
-        <span className="book-cover__spine">FAMILY CHRONICLE</span>
+        {artwork?.dataUrl ? (
+          <img
+            className={`book-cover__artwork ${
+              artwork.fit === 'contain' ? 'is-contain' : ''
+            }`}
+            src={artwork.dataUrl}
+            alt=""
+            draggable={false}
+            style={{ opacity: artwork.opacity ?? 1 }}
+          />
+        ) : null}
+        {!fullArtwork ? (
+          <>
+            <div className="book-cover__grain" />
+            <div className="book-cover__frame">
+              <span className="book-cover__family">{familyName}</span>
+              {project.hallName ? (
+                <span className="book-cover__hall">{project.hallName}</span>
+              ) : null}
+              <div className="book-cover__rule" />
+              <h1>{project.title}</h1>
+              <p>{project.subtitle}</p>
+              <div className="book-cover__seal">{surname || '家'}氏</div>
+              <small>{project.compiler}</small>
+            </div>
+            <span className="book-cover__spine">FAMILY CHRONICLE</span>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -54,9 +75,11 @@ export function BookPageView({
     return <div className={`${pageClass} book-page--blank`} />;
   }
 
+  const decoratedClass = `${pageClass} book-page--border-${border} book-page--pattern-${pattern}`;
+
   return (
     <div
-      className={`${pageClass} ${columnRules ? 'has-column-rules' : ''}`}
+      className={`${decoratedClass} ${columnRules ? 'has-column-rules' : ''}`}
       style={
         {
           '--book-accent': cover.accent,
@@ -67,6 +90,8 @@ export function BookPageView({
         } as React.CSSProperties
       }
     >
+      <span className="book-page__pattern" aria-hidden="true" />
+      <span className="book-page__border" aria-hidden="true" />
       <div className="book-page__inner">
         {showHeader ? (
           <header className="book-page__header">

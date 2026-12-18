@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOK_PAGE_BREAK,
   COVER_OPTIONS,
   LAYOUT_OPTIONS,
+  WRITING_DESK_PAGE_CAPACITY,
   bookSpineMm,
   formBookPages,
+  joinWritingPages,
   newBook,
   resolvedCover,
+  splitBookWriting,
+  writingCharacterCount,
+  writingPages,
 } from './bookModel';
 
 describe('book model', () => {
@@ -59,5 +65,33 @@ describe('book model', () => {
     expect(cover.background).toBe('#112233');
     expect(cover.pattern).toBe('cloth');
     expect(cover.name).toBe(COVER_OPTIONS[0].name);
+  });
+
+  it('keeps manually created pages, including empty ones, on the writing desk', () => {
+    const body = joinWritingPages(['第一页', '', '第三页']);
+    const pages = writingPages(body);
+    expect(pages).toEqual(['第一页', '', '第三页']);
+    expect(body).toContain(BOOK_PAGE_BREAK);
+  });
+
+  it('still paginates legacy bodies and long explicit pages for print', () => {
+    const legacy = '甲'.repeat(500);
+    expect(writingPages(legacy)).toHaveLength(2);
+    expect(writingPages('')).toEqual(['']);
+
+    const book = newBook('family-1', '凌氏家族', '凌');
+    book.writing[0].body = joinWritingPages(['序', '甲'.repeat(500)]);
+    const writing = formBookPages(book).filter((page) => page.kind === 'writing');
+    expect(writing).toHaveLength(3);
+    expect(writing[0].body).toBe('序');
+    expect(writing[1].pageNo).toBe(2);
+  });
+
+  it('counts visible characters without page-break controls or whitespace', () => {
+    expect(writingCharacterCount(`甲 乙\n${BOOK_PAGE_BREAK}丙`)).toBe(3);
+  });
+
+  it('supports a custom soft page size for the 3D writing desk', () => {
+    expect(splitBookWriting('甲'.repeat(650), WRITING_DESK_PAGE_CAPACITY)).toHaveLength(3);
   });
 });

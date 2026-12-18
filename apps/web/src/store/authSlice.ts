@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { authApi, type LoginInput } from '@/api/auth';
-import type { Family, FamilyMembership, Me, Membership, User } from '@/types/api';
+import type { BillingAccess, Family, FamilyMembership, Me, Membership, User } from '@/types/api';
 import { clearToken, getToken, setToken } from '@/utils/storage';
 import { toErrorMessage } from '@/utils/error';
 
@@ -10,6 +10,7 @@ export interface AuthState {
   membership: Membership | null;
   family: Family | null;
   families: FamilyMembership[];
+  billing: BillingAccess | null;
   status: 'idle' | 'loading' | 'authenticated' | 'error';
   initialized: boolean;
   error: string | null;
@@ -21,6 +22,7 @@ const initialState: AuthState = {
   membership: null,
   family: null,
   families: [],
+  billing: null,
   status: 'idle',
   initialized: false,
   error: null,
@@ -31,6 +33,7 @@ function applyMe(state: AuthState, me: Me) {
   state.membership = me.membership;
   state.family = me.family;
   state.families = me.families ?? [];
+  state.billing = me.billing;
   state.status = 'authenticated';
   state.error = null;
 }
@@ -125,6 +128,7 @@ const authSlice = createSlice({
       state.membership = null;
       state.family = null;
       state.families = [];
+      state.billing = null;
       state.status = 'idle';
       state.initialized = true;
       state.error = '登录状态已过期，请重新登录';
@@ -157,6 +161,7 @@ const authSlice = createSlice({
         state.membership = null;
         state.family = null;
         state.families = [];
+        state.billing = null;
         state.error = action.payload ?? '登录状态已失效';
       })
       .addCase(login.pending, (state) => {
@@ -209,6 +214,7 @@ const authSlice = createSlice({
         state.membership = null;
         state.family = null;
         state.families = [];
+        state.billing = null;
         state.status = 'idle';
         state.initialized = true;
         state.error = null;

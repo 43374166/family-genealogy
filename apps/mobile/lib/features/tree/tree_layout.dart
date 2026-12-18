@@ -20,13 +20,29 @@ class TreePersonPlacement {
   Offset get center => rect.center;
 }
 
-/// One parent-to-child connector. [colorSlot] comes from the child's position
-/// among its siblings, so siblings can be drawn in different colours.
+/// One rounded, right-angle parent-to-child connector. The path starts at the
+/// exact bottom centre of the parent's card and ends at the exact top centre of
+/// the child's card, matching the Web tree's `familyEdgePath` geometry.
 class TreeEdge {
-  const TreeEdge({required this.points, required this.colorSlot});
+  const TreeEdge({
+    required this.source,
+    required this.target,
+    required this.barY,
+    required this.gender,
+  });
 
-  final List<Offset> points;
-  final int colorSlot;
+  final Offset source;
+  final Offset target;
+  final double barY;
+  final String gender;
+}
+
+/// A short spouse bond drawn in the gap between adjacent cards in one unit.
+class TreeCoupleLink {
+  const TreeCoupleLink({required this.from, required this.to});
+
+  final Offset from;
+  final Offset to;
 }
 
 /// Computed geometry for one family tree.
@@ -38,8 +54,7 @@ class TreeLayout {
   const TreeLayout({
     required this.placements,
     required this.edges,
-    required this.unionNodes,
-    required this.branchNodes,
+    required this.coupleLinks,
     required this.generations,
     required this.generationLabels,
     required this.focusPoints,
@@ -49,8 +64,7 @@ class TreeLayout {
 
   final List<TreePersonPlacement> placements;
   final List<TreeEdge> edges;
-  final List<Offset> unionNodes;
-  final List<Offset> branchNodes;
+  final List<TreeCoupleLink> coupleLinks;
   final List<int> generations;
   final List<(int, double)> generationLabels;
   final Map<int, Offset> focusPoints;
@@ -138,8 +152,7 @@ class _TreeLayoutBuilder {
     return TreeLayout(
       placements: placementsById.values.toList(growable: false),
       edges: geometry.edges,
-      unionNodes: geometry.unions,
-      branchNodes: geometry.branches,
+      coupleLinks: geometry.coupleLinks,
       generations: List.unmodifiable(generations),
       generationLabels: [
         for (final generation in generations)
@@ -254,6 +267,7 @@ class _TreeLayoutBuilder {
           for (final member in unit.members) member.id: unit,
     };
     for (final edge in tree.parentChild) {
+      if (edge.status.isNotEmpty && edge.status != 'active') continue;
       final parentUnit = unitByPerson[edge.parentId];
       final childUnit = unitByPerson[edge.childId];
       if (parentUnit == null || childUnit == null) continue;
@@ -383,167 +397,99 @@ class _TreeLayoutBuilder {
 
   _TreeGeometry _buildConnections() {
     final edges = <TreeEdge>[];
-    final unions = <Offset>[];
-    final branches = <Offset>[];
 
-    // A child belongs to one marriage, not merely to one parent. Grouping by
-    // father + mother keeps children of different wives on separate branches.
-    final edgesByChild = <String, List<ApiParentChildEdge>>{};
+    // Each parent-to-child line is kept as its own full path, just like the
+    // Web `FamilyEdgeView`. This guarantees that the line starts exactly at
+    // the bottom centre of the parent's own card (including the husband card
+    // when he has several wives), instead of drifting inside the card or
+    // hanging from a marriage bridge.
+    final parentsByChild = <String, List<String>>{};
     for (final edge in tree.parentChild) {
-      edgesByChild.putIfAbsent(edge.childId, () => []).add(edge);
-    }
-
-    // Include ex-wives too: a divorced or remarried wife's children still need
-    // their own branch, even though the wife is placed in a separate unit.
-    final mothersByFather = <String, List<String>>{};
-    for (final entry in edgesByChild.entries) {
-      ApiParentChildEdge? fatherEdge;
-      ApiParentChildEdge? motherEdge;
-      for (final edge in entry.value) {
-        if (edge.parentRole == 'father') fatherEdge ??= edge;
-        if (edge.parentRole == 'mother') motherEdge ??= edge;
-      }
-      if (fatherEdge == null || motherEdge == null) continue;
-      if (!placementsById.containsKey(fatherEdge.parentId) ||
-          !placementsById.containsKey(motherEdge.parentId)) {
+      if (edge.status.isNotEmpty && edge.status != 'active') continue;
+      final parent = placementsById[edge.parentId];
+      final child = placementsById[edge.childId];
+      if (parent == null ||
+          child == null ||
+          parent.generation >= child.generation) {
         continue;
       }
-      final mothers = mothersByFather.putIfAbsent(
-        fatherEdge.parentId,
+      final parents = parentsByChild.putIfAbsent(
+        edge.childId,
         () => <String>[],
       );
-      if (!mothers.contains(motherEdge.parentId)) {
-        mothers.add(motherEdge.parentId);
-      }
-    }
-    for (final mothers in mothersByFather.values) {
-      mothers.sort((a, b) => _comparePeople(persons[a]!, persons[b]!));
+      if (!parents.contains(edge.parentId)) parents.add(edge.parentId);
     }
 
-    final groups = <String, _UnionGroup>{};
-    for (final entry in edgesByChild.entries) {
-      final child = placementsById[entry.key];
-      if (child == null) continue;
-
-      TreePersonPlacement? father;
-      TreePersonPlacement? mother;
-      TreePersonPlacement? fallback;
-      for (final edge in entry.value) {
-        final parent = placementsById[edge.parentId];
-        if (parent == null || parent.generation >= child.generation) continue;
-        fallback ??= parent;
-        if (edge.parentRole == 'father') {
-          father ??= parent;
-        } else if (edge.parentRole == 'mother') {
-          mother ??= parent;
-        }
+    final groupOffsets = <String, double>{};
+    var groupIndex = 0;
+    for (final parentIds in parentsByChild.values) {
+      final sorted = [...parentIds]..sort();
+      final key = sorted.join('+');
+      if (!groupOffsets.containsKey(key)) {
+        groupOffsets[key] = ((groupIndex % 5) - 2) * 6;
+        groupIndex++;
       }
-      final anchor = father ?? mother ?? fallback;
-      if (anchor == null) continue;
+    }
 
-      var wifeIndex = -1;
-      if (father != null && mother != null) {
-        final mothers = mothersByFather[father.person.id] ?? const <String>[];
-        final index = mothers.indexOf(mother.person.id);
-        if (index >= 0) wifeIndex = index;
+    for (final edge in tree.parentChild) {
+      if (edge.status.isNotEmpty && edge.status != 'active') continue;
+      final parent = placementsById[edge.parentId];
+      final child = placementsById[edge.childId];
+      if (parent == null ||
+          child == null ||
+          parent.generation >= child.generation) {
+        continue;
       }
-      final key = father != null
-          ? '${father.person.id}|${mother?.person.id ?? 'single'}'
-          : '${anchor.person.id}|single';
-      final group = groups.putIfAbsent(
-        key,
-        () => _UnionGroup(
-          anchor: anchor,
-          mother: father != null ? mother : null,
-          wifeIndex: wifeIndex,
+      final parents = parentsByChild[edge.childId] ?? [edge.parentId];
+      final key = ([...parents]..sort()).join('+');
+      final barOffset = groupOffsets[key] ?? 0;
+      final source = Offset(parent.center.dx, parent.rect.bottom);
+      final target = Offset(child.center.dx, child.rect.top);
+      final distance = math.max(1.0, target.dy - source.dy);
+      final genderNudge = parent.person.gender == 'female'
+          ? 2.0
+          : parent.person.gender == 'male'
+          ? -2.0
+          : 0.0;
+      final barY = math
+          .max(
+            source.dy + 24,
+            math.min(
+              target.dy - 20,
+              source.dy + distance * 0.46 + barOffset + genderNudge,
+            ),
+          )
+          .toDouble();
+      edges.add(
+        TreeEdge(
+          source: source,
+          target: target,
+          barY: barY,
+          gender: parent.person.gender,
         ),
       );
-      if (!group.children.any((item) => item.person.id == child.person.id)) {
-        group.children.add(child);
-      }
     }
 
-    final groupsByAnchor = <String, List<_UnionGroup>>{};
-    for (final group in groups.values) {
-      groupsByAnchor.putIfAbsent(group.anchor.person.id, () => []).add(group);
-    }
-    for (final anchorGroups in groupsByAnchor.values) {
-      anchorGroups.sort((a, b) => a.wifeIndex.compareTo(b.wifeIndex));
-      final anchor = anchorGroups.first.anchor;
-      final wifeCount = mothersByFather[anchor.person.id]?.length ?? 1;
-      for (var groupIndex = 0; groupIndex < anchorGroups.length; groupIndex++) {
-        final group = anchorGroups[groupIndex];
-        final children = group.children
-          ..sort((a, b) => a.center.dx.compareTo(b.center.dx));
-        if (children.isEmpty) continue;
-        final anchorX = wifeCount > 1 && group.wifeIndex >= 0
-            ? anchor.rect.left +
-                  anchor.rect.width * (group.wifeIndex + 1) / (wifeCount + 1)
-            : anchor.center.dx;
-        final startY = anchor.rect.bottom;
-        final mother = group.mother;
-        final motherX = mother?.center.dx;
-        final motherStartY = mother?.rect.bottom;
-        final parentBottom = math.max(startY, motherStartY ?? startY);
-        final childTop = children.first.rect.top;
-        final distance = math.max(20.0, childTop - parentBottom);
-        final stagger = anchorGroups.length > 1
-            ? (groupIndex - (anchorGroups.length - 1) / 2) * 14.0
-            : 0.0;
-        final barY = (parentBottom + distance * 0.46 + stagger)
-            .clamp(parentBottom + 8, childTop - 8)
-            .toDouble();
-        unions.add(Offset(anchorX, startY));
-        if (motherX != null && motherStartY != null) {
-          unions.add(Offset(motherX, motherStartY));
-        }
-
-        var barLeft = math.min(anchorX, motherX ?? anchorX);
-        var barRight = math.max(anchorX, motherX ?? anchorX);
-        for (final child in children) {
-          barLeft = math.min(barLeft, child.center.dx);
-          barRight = math.max(barRight, child.center.dx);
-        }
-
-        // Both parents drop from the centre of their own cards onto one shared
-        // sibling bar. Children then leave that bar with one vertical each.
-        edges.add(
-          TreeEdge(
-            points: [Offset(anchorX, startY), Offset(anchorX, barY)],
-            colorSlot: groupIndex,
-          ),
-        );
-        if (motherX != null && motherStartY != null) {
-          edges.add(
-            TreeEdge(
-              points: [Offset(motherX, motherStartY), Offset(motherX, barY)],
-              colorSlot: groupIndex,
+    final coupleLinks = <TreeCoupleLink>[];
+    for (final row in unitsByGeneration.values) {
+      for (final unit in row) {
+        for (var index = 1; index < unit.members.length; index++) {
+          final previous = placementsById[unit.members[index - 1].id];
+          final current = placementsById[unit.members[index].id];
+          if (previous == null || current == null) continue;
+          coupleLinks.add(
+            TreeCoupleLink(
+              from: Offset(previous.rect.right, previous.center.dy),
+              to: Offset(current.rect.left, current.center.dy),
             ),
           );
-        }
-        edges.add(
-          TreeEdge(
-            points: [Offset(barLeft, barY), Offset(barRight, barY)],
-            colorSlot: groupIndex,
-          ),
-        );
-        for (final child in children) {
-          final childX = child.center.dx;
-          edges.add(
-            TreeEdge(
-              points: [Offset(childX, barY), Offset(childX, child.rect.top)],
-              colorSlot: groupIndex,
-            ),
-          );
-          branches.add(Offset(childX, barY));
         }
       }
     }
 
     return _TreeGeometry(
       edges: List.unmodifiable(edges),
-      unions: List.unmodifiable(unions),
-      branches: List.unmodifiable(branches),
+      coupleLinks: List.unmodifiable(coupleLinks),
       canvasWidth: _canvasWidth,
       canvasHeight: _canvasHeight,
     );
@@ -569,31 +515,16 @@ class _TreeLayoutBuilder {
   }
 }
 
-class _UnionGroup {
-  _UnionGroup({
-    required this.anchor,
-    required this.mother,
-    required this.wifeIndex,
-  });
-
-  final TreePersonPlacement anchor;
-  final TreePersonPlacement? mother;
-  final int wifeIndex;
-  final List<TreePersonPlacement> children = [];
-}
-
 class _TreeGeometry {
   const _TreeGeometry({
     required this.edges,
-    required this.unions,
-    required this.branches,
+    required this.coupleLinks,
     required this.canvasWidth,
     required this.canvasHeight,
   });
 
   final List<TreeEdge> edges;
-  final List<Offset> unions;
-  final List<Offset> branches;
+  final List<TreeCoupleLink> coupleLinks;
   final double canvasWidth;
   final double canvasHeight;
 }

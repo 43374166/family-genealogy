@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"time"
@@ -9,6 +10,10 @@ import (
 
 type Pinger interface {
 	Ping(context.Context) error
+}
+
+type DBStatsProvider interface {
+	Stats() sql.DBStats
 }
 
 type healthHandler struct {

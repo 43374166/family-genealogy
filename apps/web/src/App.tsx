@@ -7,7 +7,7 @@ import { resetNotifications } from '@/store/notificationSlice';
 import { setStoredTheme } from '@/utils/storage';
 import { AUTH_EXPIRED_EVENT } from '@/utils/request';
 import { AppShell } from '@/layouts/AppShell';
-import { GuestOnly, RequireAuth, RequireReviewer } from '@/routes/guards';
+import { GuestOnly, RequireAuth, RequireFeature, RequireReviewer } from '@/routes/guards';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
@@ -23,6 +23,7 @@ const StoryDetailPage = lazy(() => import('@/pages/stories/StoryDetailPage'));
 const MessagesPage = lazy(() => import('@/pages/messages/MessagesPage'));
 const RequestsPage = lazy(() => import('@/pages/requests/RequestsPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage'));
+const BillingPage = lazy(() => import('@/pages/billing/BillingPage'));
 const FamilyPage = lazy(() => import('@/pages/family/FamilyPage'));
 const BooksPage = lazy(() => import('@/pages/books/BooksPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
@@ -123,12 +124,13 @@ export default function App() {
             <Route path="gallery" element={<GalleryPage />} />
             <Route path="stories" element={<StoriesPage />} />
             <Route path="stories/:storyId" element={<StoryDetailPage />} />
-            <Route path="books" element={<BooksPage />} />
-            <Route path="books/cover" element={<BooksPage />} />
-            <Route path="books/layout" element={<BooksPage />} />
-            <Route path="books/pages" element={<BooksPage />} />
+            <Route path="books" element={<RequireFeature feature="bookDesign"><BooksPage /></RequireFeature>} />
+            <Route path="books/cover" element={<RequireFeature feature="bookDesign"><BooksPage /></RequireFeature>} />
+            <Route path="books/layout" element={<RequireFeature feature="bookDesign"><BooksPage /></RequireFeature>} />
+            <Route path="books/pages" element={<RequireFeature feature="bookDesign"><BooksPage /></RequireFeature>} />
             <Route path="messages" element={<MessagesPage />} />
             <Route path="requests" element={<RequestsPage />} />
+            <Route path="billing" element={<BillingPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route
               path="family"

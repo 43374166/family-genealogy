@@ -6,6 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/43374166/family-genealogy/server/internal/monitoring"
 	chimw "github.com/go-chi/chi/v5/middleware"
 )
 
@@ -19,18 +20,26 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+func requestLogger(
+	logger *slog.Logger,
+	recorder *monitoring.Recorder,
+) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			wrapped := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 			defer func() {
+				status := wrapped.Status()
+				duration := time.Since(start)
+				if recorder != nil {
+					recorder.Observe(status, duration)
+				}
 				logger.LogAttrs(r.Context(), slog.LevelInfo, "http request",
 					slog.String("method", r.Method),
 					slog.String("path", r.URL.Path),
-					slog.Int("status", wrapped.Status()),
+					slog.Int("status", status),
 					slog.Int("bytes", wrapped.BytesWritten()),
-					slog.Duration("duration", time.Since(start)),
+					slog.Duration("duration", duration),
 					slog.String("request_id", chimw.GetReqID(r.Context())),
 				)
 			}()

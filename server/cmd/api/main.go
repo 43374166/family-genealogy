@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/43374166/family-genealogy/server/internal/billing"
 	"github.com/43374166/family-genealogy/server/internal/buildinfo"
 	"github.com/43374166/family-genealogy/server/internal/config"
 	"github.com/43374166/family-genealogy/server/internal/database"
@@ -89,6 +90,16 @@ func run() error {
 			Cooldown: 60 * time.Second, MaxPerHour: 5,
 			TTL: 5 * time.Minute, MaxAttempts: 5,
 			Pepper: cfg.OTPPepper,
+		},
+		DBStats:     db.DB,
+		Environment: cfg.Environment,
+		Billing: billing.Settings{
+			Provider:            cfg.PaymentProvider,
+			CheckoutURLTemplate: cfg.PaymentCheckoutTemplate,
+			WebhookSecret:       cfg.PaymentWebhookSecret,
+			PublicBaseURL:       cfg.PaymentPublicBaseURL,
+			ManualInstructions:  cfg.PaymentManualInstructions,
+			AdminToken:          cfg.BillingAdminToken,
 		},
 	})
 	server := &http.Server{

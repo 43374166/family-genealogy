@@ -23,6 +23,7 @@ export interface NavItem {
   reviewerOnly?: boolean;
   memberOnly?: boolean;
   ownerOnly?: boolean;
+  premiumFeature?: 'branchAdmin' | 'bookDesign' | 'treeExport' | 'relationNetwork' | 'customDesign' | 'migrationService';
 }
 
 export interface NavGroup {
@@ -42,16 +43,17 @@ export const writingNav: NavItem[] = [
 ];
 
 export const bookNav: NavItem[] = [
-  { key: 'book-cover', label: '封面设计', path: '/books/cover', icon: IconBook },
-  { key: 'book-layout', label: '排版设计', path: '/books/layout', icon: IconColumnsStroked },
-  { key: 'book-pages', label: '页内设计', path: '/books/pages', icon: IconFile },
-  { key: 'book-write', label: '谱书书写', path: '/books', icon: IconEditStroked, end: true },
+  { key: 'book-cover', label: '封面设计', path: '/books/cover', icon: IconBook, premiumFeature: 'bookDesign' },
+  { key: 'book-layout', label: '排版设计', path: '/books/layout', icon: IconColumnsStroked, premiumFeature: 'bookDesign' },
+  { key: 'book-pages', label: '页内设计', path: '/books/pages', icon: IconFile, premiumFeature: 'bookDesign' },
+  { key: 'book-write', label: '谱书书写', path: '/books', icon: IconEditStroked, end: true, premiumFeature: 'bookDesign' },
 ];
 
 export const collaborationNav: NavItem[] = [
   { key: 'messages', label: '消息', path: '/messages', icon: IconMail },
   { key: 'requests', label: '审核中心', path: '/requests', icon: IconEdit, reviewerOnly: true },
   { key: 'requests', label: '我的申请', path: '/requests', icon: IconEdit, memberOnly: true },
+  { key: 'billing', label: '家族会员', path: '/billing', icon: IconUserGroup },
   { key: 'profile', label: '我的', path: '/profile', icon: IconUser },
   { key: 'family', label: '家族管理', path: '/family', icon: IconSetting, reviewerOnly: true },
 ];
@@ -90,6 +92,7 @@ export function pageTitleForPath(pathname: string): string {
   if (pathname.startsWith('/messages')) return '消息';
   if (pathname.startsWith('/requests')) return '审核中心';
   if (pathname.startsWith('/family')) return '家族管理';
+  if (pathname.startsWith('/billing')) return '家族会员';
   if (pathname.startsWith('/profile')) return '我的';
   return '家族族谱';
 }

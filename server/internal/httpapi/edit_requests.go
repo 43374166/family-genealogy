@@ -248,6 +248,17 @@ func (a *API) reviewEditRequest(w http.ResponseWriter, r *http.Request, approve 
 		return
 	}
 	requestID := strings.TrimSpace(chi.URLParam(r, "requestID"))
+	currentRequest, err := a.Store.GetEditRequest(
+		r.Context(), principal.Family.ID, requestID,
+	)
+	if err != nil {
+		a.writeEditRequestError(w, r, err)
+		return
+	}
+	if approve && currentRequest.RequestType == "create_person" &&
+		!a.ensurePeopleCapacity(w, r, principal.Family.ID, 1) {
+		return
+	}
 	branches, err := a.Store.EditRequestBranches(
 		r.Context(), principal.Family.ID, requestID,
 	)

@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/43374166/family-genealogy/server/internal/billing"
 	"github.com/43374166/family-genealogy/server/internal/buildinfo"
 	"github.com/43374166/family-genealogy/server/internal/geoip"
+	"github.com/43374166/family-genealogy/server/internal/monitoring"
 	"github.com/43374166/family-genealogy/server/internal/obsstore"
 	smssvc "github.com/43374166/family-genealogy/server/internal/sms"
 	"github.com/43374166/family-genealogy/server/internal/store"
@@ -15,12 +17,15 @@ import (
 )
 
 type Dependencies struct {
-	DB     Pinger
-	Store  *store.Store
-	Logger *slog.Logger
-	SMS    smssvc.Sender
-	OTP    store.OTPPolicy
-	Photos *obsstore.Store
+	DB          Pinger
+	Store       *store.Store
+	Logger      *slog.Logger
+	SMS         smssvc.Sender
+	OTP         store.OTPPolicy
+	Photos      *obsstore.Store
+	Billing     billing.Settings
+	DBStats     DBStatsProvider
+	Environment string
 }
 
 func NewRouter(deps Dependencies) http.Handler {
@@ -28,10 +33,12 @@ func NewRouter(deps Dependencies) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	startedAt := time.Now().UTC()
+	recorder := monitoring.NewRecorder()
 
 	router := chi.NewRouter()
 	router.Use(chimw.RequestID)
-	router.Use(requestLogger(logger))
+	router.Use(requestLogger(logger, recorder))
 	router.Use(recoverer(logger))
 	router.Use(securityHeaders)
 
@@ -54,7 +61,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	api := &API{
 		Store: deps.Store, Logger: logger,
 		SMS: smsSender, OTP: otpPolicy, Photos: deps.Photos,
-		Geo: geoip.New(),
+		Geo: geoip.New(), Billing: deps.Billing,
+		DB: deps.DB, DBStats: deps.DBStats, Monitor: recorder,
+		StartedAt: startedAt, Environment: deps.Environment,
 	}
 	router.Route("/api/v1", func(r chi.Router) {
 		r.Get("/meta", func(w http.ResponseWriter, _ *http.Request) {
@@ -73,6 +82,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		r.Post("/auth/qr", api.createQRLogin)
 		r.Get("/auth/qr/{qrID}", api.getQRLogin)
 		r.Post("/auth/qr/{qrID}/cancel", api.cancelQRLogin)
+		r.Post("/billing/webhook", api.billingWebhook)
 		r.Group(func(r chi.Router) {
 			r.Use(api.authenticate)
 			r.Post("/auth/logout", api.logout)
@@ -84,6 +94,36 @@ func NewRouter(deps Dependencies) http.Handler {
 			r.Get("/families", api.listFamilies)
 			r.Post("/families", api.createFamily)
 			r.Post("/families/join", api.joinFamily)
+			r.Get("/billing", api.getBilling)
+			r.Post("/billing/checkout", api.createBillingCheckout)
+			r.Group(func(r chi.Router) {
+				r.Use(api.requireBillingAdmin)
+				r.Get("/billing/admin/overview", api.getBillingAdminOverview)
+				r.Get("/billing/admin/families", api.listBillingAdminFamilies)
+				r.Get("/billing/admin/orders", api.listBillingAdminOrders)
+				r.Get("/billing/admin/dashboard", api.getAdminDashboard)
+				r.Get("/billing/admin/system", api.getAdminSystem)
+				r.Get("/billing/admin/users", api.listAdminUsers)
+				r.Patch("/billing/admin/users/{userID}/status", api.updateAdminUserStatus)
+				r.Post(
+					"/billing/admin/users/{userID}/revoke-sessions",
+					api.revokeAdminUserSessions,
+				)
+				r.Get("/billing/admin/audit", api.listAdminAuditEvents)
+				r.Get("/billing/admin/pending", api.listAdminPendingItems)
+				r.Patch(
+					"/billing/admin/families/{familyID}/subscription",
+					api.adjustBillingAdminSubscription,
+				)
+				r.Post(
+					"/billing/admin/orders/{orderID}/approve",
+					api.approveBillingAdminOrder,
+				)
+				r.Post(
+					"/billing/admin/orders/{orderID}/refund",
+					api.refundBillingAdminOrder,
+				)
+			})
 			r.Get("/merge-requests", api.listFamilyMergeRequests)
 			r.Get("/merge-requests/{requestID}", api.getFamilyMergeDetail)
 			r.Post("/merge-requests/{requestID}/approve", api.approveFamilyMerge)

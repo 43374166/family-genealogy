@@ -24,7 +24,7 @@
 
 .tree-toolbar {
   position: relative;
-  z-index: 6;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -86,6 +86,71 @@
   align-items: center;
   gap: 8px;
   flex: none;
+}
+
+.tree-view-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.tree-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-muted);
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.tree-view-switch button:hover {
+  color: var(--ink-soft);
+  background: var(--surface);
+}
+
+.tree-view-switch button.is-active {
+  color: var(--primary-deep);
+  background: var(--surface);
+  box-shadow: 0 1px 5px rgba(31, 59, 70, 0.08);
+  font-weight: 600;
+}
+
+.tree-toolbar__premium,
+.tree-premium-label,
+.tree-canvas__premium {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #8d6531;
+  background: #f3e7ce;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.tree-premium-label {
+  margin-left: 4px;
 }
 
 .tree-toolbar__branch {
@@ -458,14 +523,14 @@ body[theme-mode='dark'] .tree-person {
 
 .tree-person:hover {
   transform: translateY(-2px);
-  border-color: rgba(78, 125, 244, 0.28);
+  border-color: rgba(47, 102, 91, 0.28);
   box-shadow: 0 10px 26px rgba(34, 64, 74, 0.12);
 }
 
 .tree-person.is-selected {
-  border-color: rgba(78, 125, 244, 0.62);
+  border-color: rgba(47, 102, 91, 0.62);
   background: linear-gradient(145deg, var(--surface), var(--primary-soft));
-  box-shadow: 0 0 0 3px rgba(78, 125, 244, 0.1), 0 10px 24px rgba(78, 125, 244, 0.14);
+  box-shadow: 0 0 0 3px rgba(47, 102, 91, 0.1), 0 10px 24px rgba(47, 102, 91, 0.14);
 }
 
 .tree-person.is-matched {
@@ -773,6 +838,10 @@ body[theme-mode='dark'] .tree-canvas__panel {
   opacity: 0.55;
 }
 
+.tree-canvas__premium {
+  margin-left: 4px;
+}
+
 .tree-canvas__panel-divider {
   width: 1px;
   height: 13px;
@@ -890,6 +959,211 @@ body[theme-mode='dark'] .tree-legend {
   padding-left: 7px;
   border-left: 1px solid var(--line);
   opacity: 0.7;
+}
+
+/* ---------- 人物关系网（第二视图） ---------- */
+
+.tree-network {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background-image: radial-gradient(
+    circle,
+    rgba(49, 76, 76, 0.13) 0.75px,
+    transparent 0.8px
+  );
+  background-position: center;
+  background-size: 26px 26px;
+}
+
+body[theme-mode='dark'] .tree-network {
+  background-image: radial-gradient(
+    circle,
+    rgba(226, 239, 232, 0.075) 0.75px,
+    transparent 0.8px
+  );
+}
+
+.tree-network__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.tree-network__panel {
+  position: absolute;
+  z-index: 4;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-width: calc(100% - 32px);
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 4px 14px rgba(31, 59, 70, 0.05);
+  backdrop-filter: blur(12px);
+  font-size: 9.5px;
+}
+
+body[theme-mode='dark'] .tree-network__panel {
+  background: rgba(23, 32, 31, 0.82);
+}
+
+.tree-network__panel > span {
+  padding-right: 2px;
+  letter-spacing: 0.02em;
+}
+
+.tree-network__panel strong {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.tree-network__panel button {
+  padding: 0;
+  border: 0;
+  color: var(--primary-deep);
+  background: transparent;
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tree-network__panel button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.tree-network__divider {
+  width: 1px;
+  height: 13px;
+  background: var(--line);
+}
+
+.tree-network__zoom {
+  position: absolute;
+  z-index: 4;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 5px 18px rgba(31, 59, 70, 0.06);
+  backdrop-filter: blur(12px);
+}
+
+body[theme-mode='dark'] .tree-network__zoom {
+  background: rgba(23, 32, 31, 0.82);
+}
+
+.tree-network__zoom button {
+  width: 32px;
+  height: 29px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tree-network__zoom button:last-child {
+  border-bottom: 0;
+}
+
+.tree-network__zoom button:hover {
+  background: rgba(28, 42, 50, 0.06);
+}
+
+.tree-network__zoom .tree-network__fit {
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.tree-network__legend {
+  position: absolute;
+  z-index: 4;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 11px;
+  max-width: calc(100% - 100px);
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: 0 4px 14px rgba(31, 59, 70, 0.04);
+  backdrop-filter: blur(10px);
+  font-size: 8.5px;
+}
+
+body[theme-mode='dark'] .tree-network__legend {
+  background: rgba(23, 32, 31, 0.78);
+}
+
+.tree-network__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tree-network__legend i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.tree-network__legend i.is-male {
+  background: #5c84a5;
+}
+
+.tree-network__legend i.is-female {
+  background: #b97c87;
+}
+
+.tree-network__legend i.is-deceased {
+  background: var(--ink-muted);
+  opacity: 0.65;
+}
+
+.tree-network__legend-line i {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 1.5px solid #6c86a0;
+}
+
+.tree-network__legend-line i.is-spouse {
+  border-top-color: #9b8354;
+}
+
+.tree-network__hint {
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
+  opacity: 0.7;
+}
+
+.tree-page:fullscreen .tree-network {
+  height: 100vh;
 }
 
 /* ---------- 人物侧卡 ---------- */
@@ -1202,7 +1476,22 @@ body[theme-mode='dark'] .tree-peek {
   }
 
   .tree-toolbar__tools {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+  }
+
+  .tree-view-switch {
+    order: 1;
+  }
+
+  .tree-toolbar__branch {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .tree-search {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
   }
 
   .tree-page {
@@ -1229,6 +1518,28 @@ body[theme-mode='dark'] .tree-peek {
   }
 
   .tree-legend {
+    display: none;
+  }
+
+  .tree-network__panel {
+    top: 10px;
+    left: 10px;
+    max-width: calc(100% - 20px);
+    padding: 6px 8px;
+    gap: 5px;
+    font-size: 8.5px;
+  }
+
+  .tree-network__panel button {
+    font-size: 8.5px;
+  }
+
+  .tree-network__zoom {
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .tree-network__legend {
     display: none;
   }
 

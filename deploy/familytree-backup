@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+DB_NAME="${DB_NAME:-familytree}"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/familytree}"
+RETENTION_DAYS="${RETENTION_DAYS:-14}"
+STATUS_DIR="${STATUS_DIR:-/var/lib/familytree}"
+STATUS_FILE="${STATUS_FILE:-${STATUS_DIR}/backup-status.json}"
+STAMP="$(date -u +%Y%m%d-%H%M%S)"
+TARGET="${BACKUP_DIR}/familytree-${STAMP}.sql.gz"
+TMP="${TARGET}.tmp"
+SUCCESS=0
+TARGET_NAME=""
+LAST_SUCCESS_AT=""
+
+mkdir -p "${BACKUP_DIR}"
+install -d -m 0755 -o root -g familytree "${STATUS_DIR}"
+if [[ -s "${STATUS_FILE}" ]]; then
+  LAST_SUCCESS_AT="$(jq -r '.lastSuccessAt // empty' "${STATUS_FILE}" 2>/dev/null || true)"
+fi
+
+write_status() {
+  local status="$1"
+  local error_message="${2:-}"
+  local now filename size
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  filename="${TARGET_NAME}"
+  size=0
+  if [[ -n "${filename}" && -f "${BACKUP_DIR}/${filename}" ]]; then
+    size="$(stat -c '%s' "${BACKUP_DIR}/${filename}")"
+  fi
+  jq -n \
+    --arg status "${status}" \
+    --arg lastAttemptAt "${now}" \
+    --arg lastSuccessAt "${LAST_SUCCESS_AT}" \
+    --arg filename "${filename}" \
+    --argjson sizeBytes "${size}" \
+    --arg error "${error_message}" \
+    '{
+      status: $status,
+      lastAttemptAt: $lastAttemptAt,
+      lastSuccessAt: (if $lastSuccessAt == "" then null else $lastSuccessAt end),
+      filename: $filename,
+      sizeBytes: $sizeBytes,
+      error: $error
+    }' > "${STATUS_FILE}.tmp"
+  chmod 0644 "${STATUS_FILE}.tmp"
+  mv "${STATUS_FILE}.tmp" "${STATUS_FILE}"
+}
+
+exec 9>/run/lock/familytree-backup.lock
+if ! flock -n 9; then
+  echo "backup already running" >&2
+  exit 0
+fi
+
+cleanup() {
+  local exit_code=$?
+  rm -f "${TMP}"
+  if [[ "${SUCCESS}" -ne 1 ]]; then
+    set +e
+    write_status "failed" "backup command exited with code ${exit_code}"
+  fi
+}
+trap cleanup EXIT
+
+mysqldump \
+  --user=root \
+  --single-transaction \
+  --quick \
+  --routines \
+  --triggers \
+  --events \
+  --set-gtid-purged=OFF \
+  --default-character-set=utf8mb4 \
+  "${DB_NAME}" | gzip -9 > "${TMP}"
+
+gzip -t "${TMP}"
+mv "${TMP}" "${TARGET}"
+sha256sum "${TARGET}" > "${TARGET}.sha256"
+ln -sfn "$(basename "${TARGET}")" "${BACKUP_DIR}/latest.sql.gz"
+ln -sfn "$(basename "${TARGET}").sha256" "${BACKUP_DIR}/latest.sql.gz.sha256"
+
+TARGET_NAME="$(basename "${TARGET}")"
+LAST_SUCCESS_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+find "${BACKUP_DIR}" \
+  -maxdepth 1 \
+  -type f \
+  -name 'familytree-*.sql.gz' \
+  -mtime "+${RETENTION_DAYS}" \
+  -delete
+find "${BACKUP_DIR}" \
+  -maxdepth 1 \
+  -type f \
+  -name 'familytree-*.sql.gz.sha256' \
+  -mtime "+${RETENTION_DAYS}" \
+  -delete
+
+write_status "success" ""
+SUCCESS=1
+echo "backup complete: ${TARGET}"
+ls -lh "${TARGET}"

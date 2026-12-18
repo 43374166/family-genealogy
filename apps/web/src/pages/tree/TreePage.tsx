@@ -18,9 +18,11 @@ import {
   IconDownload,
   IconEdit,
   IconExpand,
+  IconGridView,
   IconPrint,
   IconRefresh,
   IconSearch,
+  IconShare,
   IconUserAdd,
 } from '@douyinfe/semi-icons';
 import { useAppSelector } from '@/store/hooks';
@@ -61,6 +63,11 @@ import {
   safeFilename,
 } from '@/utils/export';
 import { TreeExportView } from './TreeExportView';
+import {
+  RelationshipNetwork,
+  type RelationshipNetworkHandle,
+} from './RelationshipNetwork';
+import { personMatchesSearch } from './personSearch';
 import './TreePage.scss';
 
 interface FocusRequest {
@@ -68,12 +75,16 @@ interface FocusRequest {
   nonce: number;
 }
 
+type TreeViewMode = 'lineage' | 'network';
+
 export default function TreePage() {
   useDocumentTitle('族谱树');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const auth = useAppSelector((state) => state.auth);
   const familyId = auth.family?.id;
+  const treeExportEnabled = auth.billing?.entitlements.treeExport === true;
+  const relationNetworkEnabled = auth.billing?.entitlements.relationNetwork === true;
   const initialFocusRef = useRef(searchParams.get('personId'));
   const [generation, setGeneration] = useState<number | 'all'>('all');
   const [branchId, setBranchId] = useState<string>('');
@@ -82,9 +93,11 @@ export default function TreePage() {
   const [selectedPerson, setSelectedPerson] = useState<PersonSummary | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [viewMode, setViewMode] = useState<TreeViewMode>('lineage');
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const printRef = useRef<HTMLDivElement>(null);
+  const networkRef = useRef<RelationshipNetworkHandle>(null);
 
   const query = useAsync(
     async () => {
@@ -121,6 +134,35 @@ export default function TreePage() {
   };
 
   const exportTree = async (format: 'png' | 'pdf') => {
+    if (!treeExportEnabled) {
+      Toast.warning('高清族谱导出为家谱会员专享，请先升级家族套餐。');
+      navigate('/billing?feature=treeExport');
+      return;
+    }
+    if (viewMode === 'network') {
+      const dataUrl = networkRef.current?.toDataUrl();
+      if (!dataUrl) {
+        Toast.error('关系网还没准备好，请稍后再试');
+        return;
+      }
+      setExporting(format);
+      try {
+        const base = safeFilename(`${auth.family?.name ?? '家族'}-人物关系网`);
+        if (format === 'png') {
+          downloadDataUrl(dataUrl, `${base}.png`);
+          Toast.success('已导出关系网 PNG');
+        } else {
+          await imageAsPdf(dataUrl, `${base}.pdf`, { format: 'a3', marginMm: 8 });
+          Toast.success('已导出 A3 关系网 PDF');
+        }
+      } catch (error) {
+        console.error(error);
+        Toast.error('导出失败，请稍后重试');
+      } finally {
+        setExporting(null);
+      }
+      return;
+    }
     if (!layout || !printRef.current) return;
     setExporting(format);
     try {
@@ -190,6 +232,20 @@ export default function TreePage() {
     setSearchOpen(false);
   };
 
+  const switchViewMode = (mode: TreeViewMode) => {
+    if (mode === viewMode) return;
+    if (mode === 'network' && !relationNetworkEnabled) {
+      Toast.warning('人物关系网为家谱会员专享，请先升级家族套餐。');
+      navigate('/billing?feature=relationNetwork');
+      return;
+    }
+    setViewMode(mode);
+    setSearchOpen(false);
+    if (selectedPerson) {
+      setFocusRequest({ personId: selectedPerson.id, nonce: Date.now() });
+    }
+  };
+
   const locateSelf = () => {
     if (!currentMemberId) return;
     const person = persons.find((item) => item.id === currentMemberId);
@@ -235,6 +291,7 @@ export default function TreePage() {
               onClick={() => exportTree('png')}
             >
               PNG
+              {!treeExportEnabled ? <span className="tree-premium-label">会员</span> : null}
             </Button>
             <Button
               theme="borderless"
@@ -244,6 +301,7 @@ export default function TreePage() {
               onClick={() => exportTree('pdf')}
             >
               PDF
+              {!treeExportEnabled ? <span className="tree-premium-label">会员</span> : null}
             </Button>
             <Button theme="light" icon={<IconRefresh spin={query.refreshing} />} onClick={query.refresh}>
               刷新
@@ -283,6 +341,29 @@ export default function TreePage() {
         </div>
 
         <div className="tree-toolbar__tools">
+          <div className="tree-view-switch" role="group" aria-label="切换族谱视图">
+            <button
+              type="button"
+              className={cn(viewMode === 'lineage' && 'is-active')}
+              onClick={() => switchViewMode('lineage')}
+              aria-pressed={viewMode === 'lineage'}
+              title="按世代展开的家庭长卷"
+            >
+              <IconGridView size="small" />
+              世代长卷
+            </button>
+            <button
+              type="button"
+              className={cn(viewMode === 'network' && 'is-active')}
+              onClick={() => switchViewMode('network')}
+              aria-pressed={viewMode === 'network'}
+              title="可拖拽的人物关系网"
+            >
+              <IconShare size="small" />
+              关系网
+              {!relationNetworkEnabled ? <em className="tree-toolbar__premium">会员</em> : null}
+            </button>
+          </div>
           <Select
             className="tree-toolbar__branch"
             placeholder="全部家支"
@@ -347,32 +428,80 @@ export default function TreePage() {
           <div className="tree-state">
             <ErrorState description={query.error} onRetry={query.refresh} />
           </div>
-        ) : layout && layout.units.length ? (
-          <ReactFlowProvider>
-            <TreeCanvas
-              layout={layout}
-              connections={layout.connections}
-              generation={generation}
-              branchId={branchId}
-              search={search}
-              selectedPerson={selectedPerson}
-              focusRequest={focusRequest}
-              currentPersonId={currentMemberId}
-              onSelectPerson={(person) => {
-                setSelectedPerson(person);
-                setFocusRequest({ personId: person.id, nonce: Date.now() });
-              }}
-              onClearSelection={() => setSelectedPerson(null)}
-              onFitAll={() => {
-                setGeneration('all');
-                setBranchId('');
-              }}
-              isFullscreen={isFullscreen}
-              exporting={exporting}
-              onToggleFullscreen={toggleFullscreen}
-              onExportPng={() => exportTree('png')}
-              onExportPdf={() => exportTree('pdf')}
-            />
+        ) : layout && query.data && layout.units.length ? (
+          <>
+            {viewMode === 'lineage' ? (
+              <ReactFlowProvider>
+                <TreeCanvas
+                  layout={layout}
+                  connections={layout.connections}
+                  generation={generation}
+                  branchId={branchId}
+                  search={search}
+                  selectedPerson={selectedPerson}
+                  focusRequest={focusRequest}
+                  currentPersonId={currentMemberId}
+                  onSelectPerson={(person) => {
+                    setSelectedPerson(person);
+                    setFocusRequest({ personId: person.id, nonce: Date.now() });
+                  }}
+                  onClearSelection={() => setSelectedPerson(null)}
+                  onFitAll={() => {
+                    setGeneration('all');
+                    setBranchId('');
+                  }}
+                  isFullscreen={isFullscreen}
+                  exporting={exporting}
+                  exportLocked={!treeExportEnabled}
+                  onToggleFullscreen={toggleFullscreen}
+                  onExportPng={() => exportTree('png')}
+                  onExportPdf={() => exportTree('pdf')}
+                />
+                <div className="tree-legend">
+                  <span>
+                    <i className="is-male" /> 男
+                  </span>
+                  <span>
+                    <i className="is-female" /> 女
+                  </span>
+                  <span>
+                    <i className="is-deceased" /> 已故
+                  </span>
+                  <span className="tree-legend__hint">
+                    滚轮缩放 · 拖动画布 · 点击人物查看
+                  </span>
+                </div>
+              </ReactFlowProvider>
+            ) : (
+              <RelationshipNetwork
+                key={`network-${query.data.tree.version}-${layout.width}-${layout.height}-${layout.units.length}`}
+                ref={networkRef}
+                tree={query.data.tree}
+                layout={layout}
+                branchName={branchName}
+                generation={generation}
+                branchId={branchId}
+                search={search}
+                currentPersonId={currentMemberId}
+                selectedPersonId={selectedPerson?.id ?? null}
+                peekOpen={Boolean(selectedPerson)}
+                focusRequest={focusRequest}
+                onSelectPerson={(person) => {
+                  setSelectedPerson(person);
+                  setFocusRequest({ personId: person.id, nonce: Date.now() });
+                }}
+                onClearSelection={() => setSelectedPerson(null)}
+                onFitAll={() => {
+                  setGeneration('all');
+                  setBranchId('');
+                }}
+                isFullscreen={isFullscreen}
+                exporting={exporting}
+                onToggleFullscreen={toggleFullscreen}
+                onExportPng={() => exportTree('png')}
+                onExportPdf={() => exportTree('pdf')}
+              />
+            )}
             {selectedPerson ? (
               <PersonPeek
                 key={selectedPerson.id}
@@ -386,19 +515,7 @@ export default function TreePage() {
                 onOpenRelation={(id) => navigate(`/persons/${id}`)}
               />
             ) : null}
-            <div className="tree-legend">
-              <span>
-                <i className="is-male" /> 男
-              </span>
-              <span>
-                <i className="is-female" /> 女
-              </span>
-              <span>
-                <i className="is-deceased" /> 已故
-              </span>
-              <span className="tree-legend__hint">滚轮缩放 · 拖动画布 · 点击人物查看</span>
-            </div>
-          </ReactFlowProvider>
+          </>
         ) : (
           <div className="tree-state">
             <EmptyState
@@ -412,7 +529,10 @@ export default function TreePage() {
       </section>
 
       <p className="tree-footnote">
-        <IconBranch size="small" /> 族谱树按父母子女关系自动布局；夫妻并排显示，多配偶会共同置于同一家庭单元。
+        <IconBranch size="small" />
+        {viewMode === 'lineage'
+          ? '族谱树按父母子女关系自动布局；夫妻并排显示，多配偶会共同置于同一家庭单元。'
+          : '关系网以成员为圆点、亲子与配偶关系为连线；拖拽节点可整理布局，点击成员查看简介。'}
       </p>
       {layout ? (
         <div className="tree-print-host" aria-hidden>
@@ -441,6 +561,7 @@ function TreeCanvas({
   onFitAll,
   isFullscreen,
   exporting,
+  exportLocked,
   onToggleFullscreen,
   onExportPng,
   onExportPdf,
@@ -458,6 +579,7 @@ function TreeCanvas({
   onFitAll: () => void;
   isFullscreen: boolean;
   exporting: 'png' | 'pdf' | null;
+  exportLocked: boolean;
   onToggleFullscreen: () => void;
   onExportPng: () => void;
   onExportPdf: () => void;
@@ -671,9 +793,11 @@ function TreeCanvas({
           <i className="tree-canvas__panel-divider" aria-hidden />
           <button type="button" onClick={onExportPng} disabled={Boolean(exporting)}>
             {exporting === 'png' ? '导出中…' : 'PNG'}
+            {exportLocked ? <em className="tree-canvas__premium">会员</em> : null}
           </button>
           <button type="button" onClick={onExportPdf} disabled={Boolean(exporting)}>
             {exporting === 'pdf' ? '生成中…' : 'PDF'}
+            {exportLocked ? <em className="tree-canvas__premium">会员</em> : null}
           </button>
           <button type="button" onClick={onToggleFullscreen}>
             {isFullscreen ? '退出全屏' : '全屏'}
@@ -822,11 +946,4 @@ function PeekCalendarLine({ label, date }: { label: string; date: DualCalendarDa
       </div>
     </div>
   );
-}
-
-function personMatchesSearch(person: PersonSummary, keyword: string): boolean {
-  const lower = keyword.toLowerCase();
-  return [person.fullName, person.courtesyName, person.alias]
-    .filter(Boolean)
-    .some((value) => value!.toLowerCase().includes(lower));
 }

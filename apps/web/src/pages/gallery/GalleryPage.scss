@@ -196,14 +196,14 @@ body[theme-mode='dark'] .gallery-toolbar__select .semi-select {
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
   background:
-    radial-gradient(80% 130% at 50% 0%, rgba(78, 125, 244, 0.07), transparent 70%),
+    radial-gradient(80% 130% at 50% 0%, rgba(47, 102, 91, 0.07), transparent 70%),
     var(--surface-soft);
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .upload-photo__dropzone:hover {
-  border-color: rgba(78, 125, 244, 0.42);
+  border-color: rgba(47, 102, 91, 0.42);
 }
 
 .upload-photo__upload-icon {

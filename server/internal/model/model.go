@@ -224,6 +224,7 @@ type Me struct {
 	Membership Membership         `json:"membership"`
 	Family     Family             `json:"family"`
 	Families   []FamilyMembership `json:"families"`
+	Billing    BillingAccess      `json:"billing"`
 }
 
 func GenerationLabel(generation int) string {

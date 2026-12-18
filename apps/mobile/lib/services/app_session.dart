@@ -16,6 +16,7 @@ class AppSession extends ChangeNotifier {
   final SessionStore _store;
   ApiSession? _session;
   ApiMembership? _membership;
+  ApiBillingAccess? _billing;
   ApiTree? _tree;
   ApiFamily? _family;
   List<ApiGenerationName> _generationNames = const [];
@@ -32,6 +33,7 @@ class AppSession extends ChangeNotifier {
   bool get canWrite => _membership?.canReview ?? false;
   bool get isOwner => _membership?.role == 'owner';
   ApiMembership? get membership => _membership;
+  ApiBillingAccess? get billing => _billing;
   List<ApiFamilyMembership> get families => _families;
   ApiTree? get tree => _tree;
   bool get isAuthenticated => _session != null;
@@ -52,6 +54,41 @@ class AppSession extends ChangeNotifier {
       currentPassword: currentPassword,
       newPassword: newPassword,
     );
+  }
+
+  Future<ApiBillingOverview> billingOverview() async {
+    if (!isAuthenticated) {
+      throw const ApiException('登录状态已失效，请重新登录');
+    }
+    final overview = await _api.billingOverview();
+    _billing = ApiBillingAccess(
+      plan: overview.plan,
+      subscription: overview.subscription,
+      entitlements: overview.entitlements,
+    );
+    notifyListeners();
+    return overview;
+  }
+
+  bool hasFeature(String feature) {
+    final entitlements = _billing?.entitlements;
+    if (entitlements == null) return false;
+    return switch (feature) {
+      'branchAdmin' => entitlements.branchAdmin,
+      'bookDesign' => entitlements.bookDesign,
+      'treeExport' => entitlements.treeExport,
+      'relationNetwork' => entitlements.relationNetwork,
+      'customDesign' => entitlements.customDesign,
+      'migrationService' => entitlements.migrationService,
+      _ => false,
+    };
+  }
+
+  Future<ApiBillingCheckout> createBillingCheckout(String planCode) {
+    if (!isAuthenticated) {
+      throw const ApiException('登录状态已失效，请重新登录');
+    }
+    return _api.createBillingCheckout(planCode);
   }
 
   Future<Map<String, dynamic>> exportFamily() async {
@@ -148,6 +185,7 @@ class AppSession extends ChangeNotifier {
     await _store.clear();
     _session = null;
     _membership = null;
+    _billing = null;
     _tree = null;
     _family = null;
     notifyListeners();
@@ -178,6 +216,7 @@ class AppSession extends ChangeNotifier {
         _applyMe(me);
       } on ApiException {
         _membership = null;
+        _billing = null;
       }
       try {
         _tree = await _api.tree();
@@ -191,6 +230,7 @@ class AppSession extends ChangeNotifier {
     } on ApiException catch (error) {
       _session = null;
       _membership = null;
+      _billing = null;
       _tree = null;
       _family = null;
       _error = error.message;
@@ -198,6 +238,7 @@ class AppSession extends ChangeNotifier {
     } catch (_) {
       _session = null;
       _membership = null;
+      _billing = null;
       _tree = null;
       _family = null;
       _error = '登录失败，请稍后重试';
@@ -586,6 +627,7 @@ class AppSession extends ChangeNotifier {
 
   void _applyMe(ApiMe me) {
     _membership = me.membership;
+    _billing = me.billing;
     _family = me.family;
     _families = me.families;
     final current = _session;
@@ -1163,6 +1205,7 @@ class AppSession extends ChangeNotifier {
       await _store.clear();
       _session = null;
       _membership = null;
+      _billing = null;
       _tree = null;
       _family = null;
       _generationNames = const [];

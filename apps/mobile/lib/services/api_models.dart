@@ -995,19 +995,25 @@ class ApiMe {
     required this.membership,
     required this.family,
     this.families = const [],
+    this.billing,
   });
 
   final ApiUser user;
   final ApiMembership membership;
   final ApiFamily family;
   final List<ApiFamilyMembership> families;
+  final ApiBillingAccess? billing;
 
   factory ApiMe.fromJson(Map<String, dynamic> json) {
+    final billing = json['billing'];
     return ApiMe(
       user: ApiUser.fromJson(_map(json['user'])),
       membership: ApiMembership.fromJson(_map(json['membership'])),
       family: ApiFamily.fromJson(_map(json['family'])),
       families: _list(json['families'], ApiFamilyMembership.fromJson),
+      billing: billing is Map<String, dynamic>
+          ? ApiBillingAccess.fromJson(billing)
+          : null,
     );
   }
 }
@@ -1516,6 +1522,290 @@ class ApiSession {
       expiresAt: DateTime.tryParse(_string(json['expiresAt'])),
       user: ApiUser.fromJson(_map(json['user'])),
       family: ApiFamily.fromJson(_map(json['family'])),
+    );
+  }
+}
+
+class ApiBillingPlan {
+  const ApiBillingPlan({
+    required this.code,
+    required this.name,
+    required this.tagline,
+    required this.priceCents,
+    required this.currency,
+    required this.billingMonths,
+    required this.peopleLimit,
+    required this.memberLimit,
+    required this.storageGb,
+    required this.features,
+    this.recommended = false,
+    this.branchAdmin = false,
+    this.bookDesign = false,
+    this.treeExport = false,
+    this.relationNetwork = false,
+    this.prioritySupport = false,
+    this.customDesign = false,
+    this.migrationService = false,
+  });
+
+  final String code;
+  final String name;
+  final String tagline;
+  final int priceCents;
+  final String currency;
+  final int billingMonths;
+  final int peopleLimit;
+  final int memberLimit;
+  final int storageGb;
+  final List<String> features;
+  final bool recommended;
+  final bool branchAdmin;
+  final bool bookDesign;
+  final bool treeExport;
+  final bool relationNetwork;
+  final bool prioritySupport;
+  final bool customDesign;
+  final bool migrationService;
+
+  factory ApiBillingPlan.fromJson(Map<String, dynamic> json) {
+    return ApiBillingPlan(
+      code: _string(json['code']),
+      name: _string(json['name']),
+      tagline: _string(json['tagline']),
+      priceCents: _int(json['priceCents']),
+      currency: _string(json['currency'], fallback: 'CNY'),
+      billingMonths: _int(json['billingMonths']),
+      peopleLimit: _int(json['peopleLimit']),
+      memberLimit: _int(json['memberLimit']),
+      storageGb: _int(json['storageGB']),
+      features: _stringList(json['features']),
+      recommended: json['recommended'] == true,
+      branchAdmin: json['branchAdmin'] == true,
+      bookDesign: json['bookDesign'] == true,
+      treeExport: json['treeExport'] == true,
+      relationNetwork: json['relationNetwork'] == true,
+      prioritySupport: json['prioritySupport'] == true,
+      customDesign: json['customDesign'] == true,
+      migrationService: json['migrationService'] == true,
+    );
+  }
+}
+
+class ApiBillingEntitlements {
+  const ApiBillingEntitlements({
+    required this.peopleLimit,
+    required this.memberLimit,
+    required this.storageBytes,
+    required this.branchAdmin,
+    required this.bookDesign,
+    required this.treeExport,
+    required this.relationNetwork,
+    required this.customDesign,
+    required this.migrationService,
+    required this.prioritySupport,
+  });
+
+  final int peopleLimit;
+  final int memberLimit;
+  final int storageBytes;
+  final bool branchAdmin;
+  final bool bookDesign;
+  final bool treeExport;
+  final bool relationNetwork;
+  final bool customDesign;
+  final bool migrationService;
+  final bool prioritySupport;
+
+  factory ApiBillingEntitlements.fromJson(Map<String, dynamic> json) {
+    return ApiBillingEntitlements(
+      peopleLimit: _int(json['peopleLimit']),
+      memberLimit: _int(json['memberLimit']),
+      storageBytes: _int(json['storageBytes']),
+      branchAdmin: json['branchAdmin'] == true,
+      bookDesign: json['bookDesign'] == true,
+      treeExport: json['treeExport'] == true,
+      relationNetwork: json['relationNetwork'] == true,
+      customDesign: json['customDesign'] == true,
+      migrationService: json['migrationService'] == true,
+      prioritySupport: json['prioritySupport'] == true,
+    );
+  }
+}
+
+class ApiBillingSubscription {
+  const ApiBillingSubscription({
+    required this.planCode,
+    required this.status,
+    this.startedAt,
+    this.expiresAt,
+  });
+
+  final String planCode;
+  final String status;
+  final DateTime? startedAt;
+  final DateTime? expiresAt;
+
+  factory ApiBillingSubscription.fromJson(Map<String, dynamic> json) {
+    return ApiBillingSubscription(
+      planCode: _string(json['planCode']),
+      status: _string(json['status']),
+      startedAt: DateTime.tryParse(_string(json['startedAt'])),
+      expiresAt: DateTime.tryParse(_string(json['expiresAt'])),
+    );
+  }
+}
+
+class ApiBillingOrder {
+  const ApiBillingOrder({
+    required this.id,
+    required this.planCode,
+    required this.amountCents,
+    required this.currency,
+    required this.provider,
+    required this.status,
+    required this.createdAt,
+    this.paidAt,
+    this.checkoutUrl = '',
+  });
+
+  final String id;
+  final String planCode;
+  final int amountCents;
+  final String currency;
+  final String provider;
+  final String status;
+  final DateTime? paidAt;
+  final DateTime createdAt;
+  final String checkoutUrl;
+
+  factory ApiBillingOrder.fromJson(Map<String, dynamic> json) {
+    return ApiBillingOrder(
+      id: _string(json['id']),
+      planCode: _string(json['planCode']),
+      amountCents: _int(json['amountCents']),
+      currency: _string(json['currency'], fallback: 'CNY'),
+      provider: _string(json['provider']),
+      status: _string(json['status']),
+      paidAt: DateTime.tryParse(_string(json['paidAt'])),
+      createdAt:
+          DateTime.tryParse(_string(json['createdAt'])) ?? DateTime.now(),
+      checkoutUrl: _string(json['checkoutUrl']),
+    );
+  }
+
+  String get statusLabel => switch (status) {
+    'paid' => '已支付',
+    'pending' => '待支付',
+    'failed' => '支付失败',
+    'cancelled' => '已取消',
+    'refunded' => '已退款',
+    _ => status,
+  };
+}
+
+class ApiBillingUsage {
+  const ApiBillingUsage({
+    required this.people,
+    required this.members,
+    required this.branches,
+    required this.storageBytes,
+  });
+
+  final int people;
+  final int members;
+  final int branches;
+  final int storageBytes;
+
+  factory ApiBillingUsage.fromJson(Map<String, dynamic> json) {
+    return ApiBillingUsage(
+      people: _int(json['people']),
+      members: _int(json['members']),
+      branches: _int(json['branches']),
+      storageBytes: _int(json['storageBytes']),
+    );
+  }
+}
+
+class ApiBillingOverview {
+  const ApiBillingOverview({
+    required this.plan,
+    required this.subscription,
+    required this.plans,
+    required this.usage,
+    required this.orders,
+    required this.entitlements,
+    required this.provider,
+    required this.mockPayment,
+    required this.realPaymentReady,
+    required this.manualPayment,
+  });
+
+  final ApiBillingPlan plan;
+  final ApiBillingSubscription subscription;
+  final List<ApiBillingPlan> plans;
+  final ApiBillingUsage usage;
+  final List<ApiBillingOrder> orders;
+  final ApiBillingEntitlements entitlements;
+  final String provider;
+  final bool mockPayment;
+  final bool realPaymentReady;
+  final bool manualPayment;
+
+  factory ApiBillingOverview.fromJson(Map<String, dynamic> json) {
+    return ApiBillingOverview(
+      plan: ApiBillingPlan.fromJson(_map(json['plan'])),
+      subscription: ApiBillingSubscription.fromJson(_map(json['subscription'])),
+      plans: _list(json['plans'], ApiBillingPlan.fromJson),
+      usage: ApiBillingUsage.fromJson(_map(json['usage'])),
+      orders: _list(json['orders'], ApiBillingOrder.fromJson),
+      entitlements: ApiBillingEntitlements.fromJson(_map(json['entitlements'])),
+      provider: _string(json['provider']),
+      mockPayment: json['mockPayment'] == true,
+      realPaymentReady: json['realPaymentReady'] == true,
+      manualPayment: json['manualPayment'] == true,
+    );
+  }
+}
+
+class ApiBillingAccess {
+  const ApiBillingAccess({
+    required this.plan,
+    required this.subscription,
+    required this.entitlements,
+  });
+
+  final ApiBillingPlan plan;
+  final ApiBillingSubscription subscription;
+  final ApiBillingEntitlements entitlements;
+
+  factory ApiBillingAccess.fromJson(Map<String, dynamic> json) {
+    return ApiBillingAccess(
+      plan: ApiBillingPlan.fromJson(_map(json['plan'])),
+      subscription: ApiBillingSubscription.fromJson(_map(json['subscription'])),
+      entitlements: ApiBillingEntitlements.fromJson(_map(json['entitlements'])),
+    );
+  }
+}
+
+class ApiBillingCheckout {
+  const ApiBillingCheckout({
+    required this.status,
+    required this.order,
+    this.checkoutUrl = '',
+    this.instructions = '',
+  });
+
+  final String status;
+  final ApiBillingOrder order;
+  final String checkoutUrl;
+  final String instructions;
+
+  factory ApiBillingCheckout.fromJson(Map<String, dynamic> json) {
+    return ApiBillingCheckout(
+      status: _string(json['status']),
+      order: ApiBillingOrder.fromJson(_map(json['order'])),
+      checkoutUrl: _string(json['checkoutUrl']),
+      instructions: _string(json['instructions']),
     );
   }
 }

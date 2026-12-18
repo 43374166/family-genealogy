@@ -15,6 +15,12 @@ import {
 import { formBookPages, type BookPage, type BookProject } from './bookModel';
 import { BookPageView } from './BookPageView';
 import { BookCoverSpread } from './BookCoverSpread';
+import {
+  renderWritingBookPage,
+  renderWritingBookSpread,
+  WRITING_PAGE_EXPORT_PIXEL_RATIO,
+  type WritingPageCanvasInput,
+} from './writingBookCanvas';
 import './BooksPage.scss';
 
 const PAGE_WIDTH = 430;
@@ -57,6 +63,45 @@ export function BookPreview({
 
   const baseName = safeFilename(`${familyName}-${project.title}`, 'family-book');
 
+  const writingInput = (
+    page: BookPage,
+    side: 'left' | 'right',
+  ): WritingPageCanvasInput | null => {
+    if (page.kind === 'cover') return null;
+    return {
+      project,
+      familyName,
+      surname,
+      sectionTitle: page.sectionTitle || project.title,
+      body: page.body ?? '',
+      pageNo: page.pageNo ?? 0,
+      totalPages: Math.max(0, pages.length - 1),
+      side,
+      kind: page.kind === 'title' ? 'guide' : page.kind,
+    };
+  };
+
+  const renderPagePng = async (
+    page: BookPage,
+    pageIndex: number,
+  ): Promise<string> => {
+    if (document.fonts?.ready) await document.fonts.ready;
+    const side = pageIndex % 2 === 1 ? 'left' : 'right';
+    const input = writingInput(page, side);
+    if (input) {
+      return renderWritingBookPage(
+        input,
+        WRITING_PAGE_EXPORT_PIXEL_RATIO,
+      ).toDataURL('image/png');
+    }
+    const node = pageRefs.current[pageIndex];
+    if (!node) throw new Error('cover export node is unavailable');
+    return captureNodePng(node, {
+      pixelRatio: WRITING_PAGE_EXPORT_PIXEL_RATIO,
+      backgroundColor: '#f6f2e8',
+    });
+  };
+
   useEffect(() => {
     const resize = () => {
       const width = Math.min(window.innerWidth - 64, 980);
@@ -87,13 +132,25 @@ export function BookPreview({
   };
 
   const exportSpread = async () => {
-    if (!spreadRef.current) return;
     setExporting('spread');
     try {
-      const dataUrl = await captureNodePng(spreadRef.current, {
-        pixelRatio: 5,
-        backgroundColor: '#f6f2e8',
-      });
+      let dataUrl: string;
+      const left = spread[0] ? writingInput(spread[0], 'left') : null;
+      const right = spread[1] ? writingInput(spread[1], 'right') : null;
+      if (left && right && !tube) {
+        if (document.fonts?.ready) await document.fonts.ready;
+        dataUrl = renderWritingBookSpread(
+          left,
+          right,
+          WRITING_PAGE_EXPORT_PIXEL_RATIO,
+        ).toDataURL('image/png');
+      } else {
+        if (!spreadRef.current) throw new Error('spread export node is unavailable');
+        dataUrl = await captureNodePng(spreadRef.current, {
+          pixelRatio: WRITING_PAGE_EXPORT_PIXEL_RATIO,
+          backgroundColor: '#f6f2e8',
+        });
+      }
       downloadDataUrl(dataUrl, `${baseName}-跨页-${spreadIndex + 1}.png`);
       Toast.success('已导出 5x 无损跨页 PNG');
     } catch (error) {
@@ -107,11 +164,7 @@ export function BookPreview({
   const captureAllPages = async (): Promise<string[]> => {
     const images: string[] = [];
     for (let index = 0; index < pages.length; index += 1) {
-      const node = pageRefs.current[index];
-      if (!node) continue;
-      images.push(
-        await captureNodePng(node, { pixelRatio: 5, backgroundColor: '#f6f2e8' }),
-      );
+      images.push(await renderPagePng(pages[index], index));
     }
     return images;
   };
@@ -143,7 +196,7 @@ export function BookPreview({
     setExporting('cover');
     try {
       const dataUrl = await captureNodePng(coverRef.current, {
-        pixelRatio: 5,
+        pixelRatio: WRITING_PAGE_EXPORT_PIXEL_RATIO,
         backgroundColor: '#f6f2e8',
       });
       if (format === 'png') {

@@ -81,6 +81,9 @@ func (a *API) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "photo must be at most 8 MB")
 		return
 	}
+	if !a.ensureStorageCapacity(w, r, principal.Family.ID, int64(len(data))) {
+		return
+	}
 	contentType := http.DetectContentType(data)
 	extension := ""
 	switch contentType {

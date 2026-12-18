@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/43374166/family-genealogy/server/internal/auth"
+	"github.com/43374166/family-genealogy/server/internal/billing"
 	"github.com/43374166/family-genealogy/server/internal/geoip"
 	"github.com/43374166/family-genealogy/server/internal/model"
+	"github.com/43374166/family-genealogy/server/internal/monitoring"
 	"github.com/43374166/family-genealogy/server/internal/obsstore"
 	smssvc "github.com/43374166/family-genealogy/server/internal/sms"
 	"github.com/43374166/family-genealogy/server/internal/store"
@@ -23,12 +25,18 @@ import (
 const sessionLifetime = 30 * 24 * time.Hour
 
 type API struct {
-	Store  *store.Store
-	Logger *slog.Logger
-	SMS    smssvc.Sender
-	OTP    store.OTPPolicy
-	Photos *obsstore.Store
-	Geo    *geoip.Client
+	Store       *store.Store
+	Logger      *slog.Logger
+	SMS         smssvc.Sender
+	OTP         store.OTPPolicy
+	Photos      *obsstore.Store
+	Geo         *geoip.Client
+	Billing     billing.Settings
+	DB          Pinger
+	DBStats     DBStatsProvider
+	Monitor     *monitoring.Recorder
+	StartedAt   time.Time
+	Environment string
 }
 
 type principalKey struct{}
@@ -180,11 +188,17 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 		a.writeAccessError(w, r, err)
 		return
 	}
+	billing, err := a.billingAccess(r.Context(), principal.Family.ID)
+	if err != nil {
+		a.writeAccessError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, model.Me{
 		User:       principal.User,
 		Membership: principal.Membership,
 		Family:     principal.Family,
 		Families:   families,
+		Billing:    billing,
 	})
 }
 

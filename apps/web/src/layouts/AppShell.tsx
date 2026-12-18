@@ -25,6 +25,7 @@ import {
   IconChevronRight,
   IconHome,
   IconClose,
+  IconCrownStroked,
 } from '@douyinfe/semi-icons';
 import { BrandMark } from '@/components/BrandMark';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -52,11 +53,13 @@ function NavLinkItem({
   collapsed,
   onNavigate,
   unreadCount,
+  premiumLocked,
 }: {
   item: NavItem;
   collapsed: boolean;
   onNavigate?: () => void;
   unreadCount: number;
+  premiumLocked: boolean;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,12 +83,24 @@ function NavLinkItem({
         ) : null}
       </span>
       {!collapsed ? <span className="shell-nav__label">{item.label}</span> : null}
+      {!collapsed && item.premiumFeature ? (
+        <em className={cn('shell-nav__premium', !premiumLocked && 'is-unlocked')}>
+          {premiumLocked ? '会员' : '已开通'}
+        </em>
+      ) : null}
+      {collapsed && item.premiumFeature ? (
+        <i className={cn('shell-nav__premium-dot', !premiumLocked && 'is-unlocked')} />
+      ) : null}
       {!collapsed && active ? <span className="shell-nav__active-dot" /> : null}
     </button>
   );
 
   return collapsed ? (
-    <Tooltip content={item.label} position="right" key={`${item.key}-${item.path}`}>
+    <Tooltip
+      content={`${item.label}${item.premiumFeature ? (premiumLocked ? ' · 会员专享' : ' · 已开通') : ''}`}
+      position="right"
+      key={`${item.key}-${item.path}`}
+    >
       {content}
     </Tooltip>
   ) : (
@@ -99,8 +114,11 @@ function Sidebar() {
   const auth = useAppSelector((state) => state.auth);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
+  const entitlements = auth.billing?.entitlements;
   const isReviewer = useIsReviewer();
   const [switching, setSwitching] = useState(false);
+  const premiumLocked = (item: NavItem) =>
+    Boolean(item.premiumFeature && entitlements?.[item.premiumFeature] !== true);
 
   const collabItems = useMemo(
     () =>
@@ -143,7 +161,7 @@ function Sidebar() {
         <small>当前家族</small>
         <strong>{auth.family?.name ?? '加载中…'}</strong>
         <span>
-          {roleLabel(auth.membership?.role)} · {auth.family?.region || '家族空间'}
+          {roleLabel(auth.membership?.role)} · {auth.billing?.plan.name ?? '私藏版'}
         </span>
       </span>
       {switching ? <Spin size="small" /> : <IconChevronDown />}
@@ -209,6 +227,7 @@ function Sidebar() {
               item={item}
               collapsed={collapsed}
               unreadCount={unreadCount}
+              premiumLocked={premiumLocked(item)}
             />
           ))}
         </div>
@@ -220,6 +239,7 @@ function Sidebar() {
               item={item}
               collapsed={collapsed}
               unreadCount={unreadCount}
+              premiumLocked={premiumLocked(item)}
             />
           ))}
         </div>
@@ -231,6 +251,7 @@ function Sidebar() {
               item={item}
               collapsed={collapsed}
               unreadCount={unreadCount}
+              premiumLocked={premiumLocked(item)}
             />
           ))}
         </div>
@@ -242,6 +263,7 @@ function Sidebar() {
               item={item}
               collapsed={collapsed}
               unreadCount={unreadCount}
+              premiumLocked={premiumLocked(item)}
             />
           ))}
         </div>
@@ -328,6 +350,12 @@ function TopHeader() {
       <Dropdown.Item icon={<IconSetting />} onClick={() => navigate('/family')}>
         家族管理
       </Dropdown.Item>
+      <Dropdown.Item
+        icon={<IconCrownStroked />}
+        onClick={() => window.location.assign('/admin/')}
+      >
+        会员运营后台
+      </Dropdown.Item>
       <Dropdown.Divider />
       <Dropdown.Item
         icon={<IconExit />}
@@ -361,6 +389,18 @@ function TopHeader() {
           <i>/</i>
           <strong>{title}</strong>
         </div>
+        <button
+          type="button"
+          className={`topbar-membership is-${auth.billing?.plan.code ?? 'free'}`}
+          onClick={() => navigate('/billing')}
+          title="查看家族会员与权益"
+        >
+          <IconCrownStroked size="small" />
+          <span>
+            <small>当前会员</small>
+            <strong>{auth.billing?.plan.name ?? '私藏版'}</strong>
+          </span>
+        </button>
       </div>
 
       <div className="app-topbar__right">
@@ -420,6 +460,7 @@ function MobileDrawer() {
   const auth = useAppSelector((state) => state.auth);
   const open = useAppSelector((state) => state.ui.mobileNavOpen);
   const unreadCount = useAppSelector((state) => state.notifications.unreadCount);
+  const entitlements = auth.billing?.entitlements;
   const isReviewer = useIsReviewer();
 
   const items = [
@@ -464,7 +505,7 @@ function MobileDrawer() {
           <div>
             <strong>{auth.user?.displayName}</strong>
             <span>
-              {roleLabel(auth.membership?.role)} · {auth.family?.memberCount ?? 0} 位成员
+              {roleLabel(auth.membership?.role)} · {auth.billing?.plan.name ?? '私藏版'}
             </span>
           </div>
         </div>
@@ -472,6 +513,9 @@ function MobileDrawer() {
           {items.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(item, location.pathname);
+            const premiumLocked =
+              Boolean(item.premiumFeature) &&
+              entitlements?.[item.premiumFeature!] !== true;
             return (
               <button
                 key={`${item.key}-${item.path}`}
@@ -484,6 +528,11 @@ function MobileDrawer() {
               >
                 <Icon />
                 <span>{item.label}</span>
+                {item.premiumFeature ? (
+                  <em className={cn('mobile-drawer__premium', !premiumLocked && 'is-unlocked')}>
+                    {premiumLocked ? '会员' : '已开通'}
+                  </em>
+                ) : null}
                 {item.key === 'messages' && unreadCount ? (
                   <em>{unreadCount > 99 ? '99+' : unreadCount}</em>
                 ) : null}

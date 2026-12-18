@@ -18,7 +18,8 @@
 | 端 | 目录 | 技术路线 | 当前动作 |
 | --- | --- | --- | --- |
 | 移动端 | `apps/mobile` | Flutter 3.35 / Dart 3.9 | 开发中 |
-| Web 成员端 + 后台 | `apps/web` | React 18 + TypeScript + Vite 7 + Semi + Redux | ✅ 成员端已完成，独立后台待拆 |
+| Web 成员端 | `apps/web` | React 18 + TypeScript + Vite 7 + Semi + Redux | ✅ 成员端已完成 |
+| 运营后台 | `apps/admin` | 完整复制 md2card · React 18 + Vite 7 + Semi + Redux + UnoCSS | ✅ 独立应用，部署在 `/admin/` |
 | 鸿蒙 | `apps/harmony` | 单独技术验证，可采用 Flutter 社区方案或 ArkUI | 待评估 |
 | 微信小程序 | `apps/mini-program` | 独立前端，复用 HTTP API | 待建 |
 | 服务端 | `server` | Go 1.25 + MySQL 8.4（PG 17 设计参考） | 基础层已建，业务 API 待开发 |
@@ -303,7 +304,8 @@ apps/mobile/lib/
 - 谱书工作区当前按浏览器本地存储，尚未接入服务端多人协作/跨设备同步；快速导出是
   5x 光栅 PNG/PDF，矢量 PDF 通过浏览器打印生成，CMYK 转换和印刷厂级出血/裁切仍需
   在印前软件中完成。
-- 独立 `/admin` 后台尚未拆分；`/family` 覆盖族长/管理员日常维护。
+- 独立运营后台位于 `apps/admin`，当前覆盖家族会员、套餐、订单确认和退款；
+  成员端 `/family` 只覆盖族长/管理员日常维护。
 - 短信验证码、导出、绑定申请审核、家族合并审核仍以 Flutter / HarmonyOS 为主；
   Web 已支持扫码登录，消息中的合并通知目前落到「我的」。
 - OpenAPI 仍需同步服务端后来新增的接口；Web 类型以 Go handler 实际输出为准。

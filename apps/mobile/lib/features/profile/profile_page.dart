@@ -9,6 +9,8 @@ import '../../core/widgets/status_pill.dart';
 import '../../data/demo_data.dart';
 import '../../models/family_member.dart';
 import '../../services/app_session.dart';
+import '../billing/billing_page.dart';
+import '../books/books_page.dart';
 import '../family/bind_person_page.dart';
 import '../family/family_switch_page.dart';
 import '../family/join_family_page.dart';
@@ -188,6 +190,19 @@ class ProfilePage extends StatelessWidget {
                           ),
                         ),
                         const Divider(height: 1, indent: 47),
+                        _MenuRow(
+                          icon: Icons.workspace_premium_outlined,
+                          color: AppColors.gold,
+                          background: AppColors.goldSoft,
+                          label: '家族会员',
+                          trailing: session.isOwner ? '套餐与支付' : '查看家族权益',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BillingPage(),
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1, indent: 47),
                         if (linkedPersonId == null) ...[
                           _MenuRow(
                             icon: Icons.person_pin_circle_outlined,
@@ -254,6 +269,21 @@ class ProfilePage extends StatelessWidget {
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const GalleryPage(),
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1, indent: 47),
+                        _MenuRow(
+                          icon: Icons.menu_book_rounded,
+                          color: AppColors.cinnabar,
+                          background: AppColors.cinnabarSoft,
+                          label: '谱书书写',
+                          trailing: session.hasFeature('bookDesign')
+                              ? '书写与导出'
+                              : '会员',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BooksPage(),
                             ),
                           ),
                         ),

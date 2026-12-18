@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, Input, Modal, Tabs, TextArea, Toast } from '@douyinfe/semi-ui';
 import { SafeSelect as Select } from '@/components/SafeSelect';
 import {
@@ -10,6 +11,7 @@ import {
   IconMail,
 } from '@douyinfe/semi-icons';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { useEntitlement } from '@/store/hooks';
 import { refreshMe } from '@/store/authSlice';
 import { useAsync } from '@/hooks/useAsync';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -19,6 +21,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { SectionCard } from '@/components/SectionCard';
 import { EmptyState } from '@/components/EmptyState';
 import { RolePill } from '@/components/StatusPill';
+import { ThemeNotice } from '@/components/ThemeNotice';
 import type { Branch, Family, FamilyAccount, GenerationName, Invite } from '@/types/api';
 import { formatDate, roleLabel } from '@/utils/format';
 import { toErrorMessage } from '@/utils/error';
@@ -37,8 +40,10 @@ const EMPTY_FAMILY_FORM: FamilyForm = {
 export default function FamilyPage() {
   useDocumentTitle('家族管理');
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const auth = useAppSelector((state) => state.auth);
   const isOwner = auth.membership?.role === 'owner';
+  const branchAdminEnabled = useEntitlement('branchAdmin');
   const [activeTab, setActiveTab] = useState('profile');
   const [familyForm, setFamilyForm] = useState<FamilyForm>(EMPTY_FAMILY_FORM);
   const [savingFamily, setSavingFamily] = useState(false);
@@ -195,6 +200,11 @@ export default function FamilyPage() {
       setInviteError('管理员邀请需要选择家支');
       return;
     }
+    if (inviteRole === 'admin' && !branchAdminEnabled) {
+      Toast.warning('家支管理员为家谱会员专享，请先升级家族套餐。');
+      navigate('/billing?feature=branchAdmin');
+      return;
+    }
     setInviteSaving(true);
     setInviteError(null);
     try {
@@ -215,6 +225,11 @@ export default function FamilyPage() {
   };
 
   const handleRoleChange = async (account: FamilyAccount, role: 'admin' | 'member') => {
+    if (role === 'admin' && !branchAdminEnabled) {
+      Toast.warning('委派管理员为家谱会员专享，请先升级家族套餐。');
+      navigate('/billing?feature=branchAdmin');
+      return;
+    }
     setRoleUpdatingId(account.userId);
     try {
       await familyApi.updateAccountRole(account.userId, role);
@@ -378,6 +393,23 @@ export default function FamilyPage() {
       {activeTab === 'accounts' ? (
         <div className="family-account-grid">
           <SectionCard eyebrow="ACCOUNTS" title="成员账号">
+            {!branchAdminEnabled ? (
+              <ThemeNotice
+                tone="warning"
+                title="家支管理员为会员专享"
+                action={
+                  <Button
+                    theme="light"
+                    size="small"
+                    onClick={() => navigate('/billing?feature=branchAdmin')}
+                  >
+                    查看套餐
+                  </Button>
+                }
+              >
+                可按家支委派管理员，并让多人协作审核族谱资料。
+              </ThemeNotice>
+            ) : null}
             {!isOwner ? (
               <p className="family-permission-note">仅族长可以查看和调整成员角色。</p>
             ) : accountsQuery.loading ? (
@@ -404,7 +436,7 @@ export default function FamilyPage() {
                         disabled={roleUpdatingId === account.userId}
                         onChange={(value) => handleRoleChange(account, value as 'admin' | 'member')}
                         optionList={[
-                          { value: 'admin', label: '管理员' },
+                          { value: 'admin', label: branchAdminEnabled ? '管理员' : '管理员（会员）' },
                           { value: 'member', label: '普通成员' },
                         ]}
                       />
@@ -588,7 +620,7 @@ export default function FamilyPage() {
               onChange={(value) => setInviteRole(value as 'member' | 'admin')}
               optionList={[
                 { value: 'member', label: '普通成员' },
-                { value: 'admin', label: '家支管理员' },
+                { value: 'admin', label: branchAdminEnabled ? '家支管理员' : '家支管理员（会员）' },
               ]}
               style={{ width: '100%' }}
             />

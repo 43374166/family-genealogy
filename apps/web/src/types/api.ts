@@ -53,6 +53,7 @@ export interface Me {
   membership: Membership;
   family: Family;
   families: FamilyMembership[];
+  billing: BillingAccess;
 }
 
 export interface Session {
@@ -329,6 +330,96 @@ export interface FamilyAccount {
 
 export interface FamilyAccountPage {
   items: FamilyAccount[];
+}
+
+export interface BillingPlan {
+  code: 'free' | 'plus' | 'pro' | string;
+  name: string;
+  tagline: string;
+  priceCents: number;
+  currency: string;
+  billingMonths: number;
+  peopleLimit: number;
+  memberLimit: number;
+  storageGB: number;
+  branchAdmin: boolean;
+  prioritySupport: boolean;
+  bookDesign: boolean;
+  treeExport: boolean;
+  relationNetwork: boolean;
+  customDesign: boolean;
+  migrationService: boolean;
+  features: string[];
+  recommended: boolean;
+}
+
+export interface BillingSubscription {
+  planCode: string;
+  status: 'active' | 'expired' | 'cancelled' | string;
+  startedAt: string;
+  expiresAt?: string;
+}
+
+export interface BillingOrder {
+  id: string;
+  familyId: string;
+  planCode: string;
+  billingMonths: number;
+  amountCents: number;
+  currency: string;
+  provider: string;
+  providerOrderId?: string;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
+  checkoutUrl?: string;
+  paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BillingUsage {
+  people: number;
+  members: number;
+  branches: number;
+  storageBytes: number;
+}
+
+export interface BillingEntitlements {
+  peopleLimit: number;
+  memberLimit: number;
+  storageBytes: number;
+  branchAdmin: boolean;
+  bookDesign: boolean;
+  treeExport: boolean;
+  relationNetwork: boolean;
+  customDesign: boolean;
+  migrationService: boolean;
+  prioritySupport: boolean;
+}
+
+export interface BillingAccess {
+  plan: BillingPlan;
+  subscription: BillingSubscription;
+  entitlements: BillingEntitlements;
+}
+
+export interface BillingOverview {
+  plan: BillingPlan;
+  subscription: BillingSubscription;
+  plans: BillingPlan[];
+  usage: BillingUsage;
+  orders: BillingOrder[];
+  entitlements: BillingEntitlements;
+  provider: 'disabled' | 'mock' | 'manual' | 'external' | string;
+  mockPayment: boolean;
+  realPaymentReady: boolean;
+  manualPayment: boolean;
+}
+
+export interface BillingCheckout {
+  order: BillingOrder;
+  status: 'pending' | 'paid' | string;
+  checkoutUrl?: string;
+  instructions?: string;
 }
 
 export interface GenerationName {

@@ -336,9 +336,9 @@ body[theme-mode='dark'] .auth-field .semi-input-wrapper {
 }
 
 .auth-field .semi-input-wrapper-focus {
-  border-color: rgba(78, 125, 244, 0.55);
+  border-color: rgba(47, 102, 91, 0.55);
   background: var(--surface);
-  box-shadow: 0 0 0 3px rgba(78, 125, 244, 0.09);
+  box-shadow: 0 0 0 3px rgba(47, 102, 91, 0.09);
 }
 
 .auth-field .semi-input-prefix {
@@ -397,13 +397,13 @@ body[theme-mode='dark'] .auth-field .semi-input-wrapper {
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  box-shadow: 0 12px 28px rgba(78, 125, 244, 0.24);
+  box-shadow: 0 12px 28px rgba(47, 102, 91, 0.24);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .auth-submit:hover {
   transform: translateY(-1px);
-  box-shadow: 0 16px 34px rgba(78, 125, 244, 0.32);
+  box-shadow: 0 16px 34px rgba(47, 102, 91, 0.32);
 }
 
 .auth-demo {

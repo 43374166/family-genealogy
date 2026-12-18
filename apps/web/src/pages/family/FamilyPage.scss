@@ -229,6 +229,25 @@ body[theme-mode='dark'] .family-banner {
   text-align: center;
 }
 
+.family-premium-note {
+  margin-bottom: 12px;
+  border-style: solid;
+  border-color: color-mix(in srgb, #a67a3e 24%, var(--line));
+  color: #765a34;
+  background: color-mix(in srgb, #f7efdf 68%, transparent);
+}
+
+.family-premium-note button {
+  margin-left: 5px;
+  padding: 0;
+  border: 0;
+  color: var(--primary-deep);
+  background: transparent;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .account-list {
   display: flex;
   flex-direction: column;

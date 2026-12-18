@@ -229,6 +229,13 @@ export default function ProfilePage() {
                 description={`${auth.family?.memberCount ?? 0} 位成员 · ${auth.family?.branchCount ?? 0} 个家支`}
                 onClick={() => (isReviewer ? navigate('/family') : navigate('/'))}
               />
+              <ServiceItem
+                icon={<IconUserGroup />}
+                tone="gold"
+                title="家族会员"
+                description="查看套餐、容量与家族权益"
+                onClick={() => navigate('/billing')}
+              />
             </div>
           </SectionCard>
 

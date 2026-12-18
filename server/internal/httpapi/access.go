@@ -48,6 +48,8 @@ type branchAdminPayload struct {
 
 var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 
+var errBranchAdminMembership = errors.New("branch admin requires family membership")
+
 func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var payload registerRequest
 	if err := decodeJSON(w, r, &payload); err != nil {
@@ -122,6 +124,24 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 			},
 		)
 	} else {
+		familyID, inviteRole, lookupErr := a.Store.InviteFamilyAndRole(
+			r.Context(), payload.InviteCode,
+		)
+		if errors.Is(lookupErr, store.ErrNotFound) {
+			writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_INVITE", "invite code is invalid or expired")
+			return
+		}
+		if lookupErr != nil {
+			a.writeAccessError(w, r, lookupErr)
+			return
+		}
+		if !a.ensureMemberCapacity(w, r, familyID, 1) {
+			return
+		}
+		if inviteRole == "admin" &&
+			!a.requireBillingFeature(w, r, familyID, "branchAdmin") {
+			return
+		}
 		user, family, err = a.Store.RegisterWithInvite(
 			r.Context(), registerInput,
 		)
@@ -372,6 +392,14 @@ func (a *API) createInvite(w http.ResponseWriter, r *http.Request) {
 	if payload.Role == "" {
 		payload.Role = "member"
 	}
+	if payload.Role != "member" && payload.Role != "admin" {
+		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_ROLE", "role must be member or admin")
+		return
+	}
+	if payload.Role == "admin" &&
+		!a.requireBillingFeature(w, r, principal.Family.ID, "branchAdmin") {
+		return
+	}
 	if payload.MaxUses == 0 {
 		payload.MaxUses = 1
 	}
@@ -380,6 +408,9 @@ func (a *API) createInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	if payload.ExpiresInDays < 1 || payload.ExpiresInDays > 365 {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_EXPIRY", "expiresInDays must be between 1 and 365")
+		return
+	}
+	if !a.ensureMemberCapacity(w, r, principal.Family.ID, 1) {
 		return
 	}
 	invite, err := a.Store.CreateInvite(
@@ -459,6 +490,10 @@ func (a *API) updateAccountRole(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_ROLE", "role must be admin or member")
 		return
 	}
+	if payload.Role == "admin" &&
+		!a.requireBillingFeature(w, r, principal.Family.ID, "branchAdmin") {
+		return
+	}
 	if targetUserID == principal.User.ID {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_TARGET", "you cannot change your own role")
 		return
@@ -481,6 +516,9 @@ func (a *API) listBranchAdmins(w http.ResponseWriter, r *http.Request) {
 	}
 	if principal.Membership.Role != "owner" {
 		writeProblem(w, r, http.StatusForbidden, "ADMIN_FORBIDDEN", "only the owner can manage branch admins")
+		return
+	}
+	if !a.requireBillingFeature(w, r, principal.Family.ID, "branchAdmin") {
 		return
 	}
 	items, err := a.Store.ListBranchAdminGrants(r.Context(), principal.Family.ID)
@@ -671,6 +709,15 @@ func (a *API) ensureBranchScope(
 	if principal.Membership.Role == "owner" {
 		return nil
 	}
+	if principal.Membership.Role == "admin" {
+		state, err := a.loadFamilyBillingState(ctx, principal.Family.ID)
+		if err != nil {
+			return err
+		}
+		if !state.Entitlements.BranchAdmin {
+			return errBranchAdminMembership
+		}
+	}
 	if len(branchIDs) == 0 {
 		return store.ErrForbidden
 	}
@@ -698,6 +745,8 @@ func (a *API) writeAccessError(w http.ResponseWriter, r *http.Request, err error
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_REQUEST", "request is not valid")
 	case errors.Is(err, store.ErrForbidden):
 		writeProblem(w, r, http.StatusForbidden, "BRANCH_SCOPE_FORBIDDEN", "this branch is outside your admin scope")
+	case errors.Is(err, errBranchAdminMembership):
+		writeProblem(w, r, http.StatusForbidden, "MEMBERSHIP_REQUIRED", "分支管理员仅对家谱会员开放，请让族长升级家族套餐")
 	default:
 		logError(a.Logger, r, "access operation failed", err)
 		writeProblem(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")

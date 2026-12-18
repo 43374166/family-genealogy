@@ -116,6 +116,28 @@ func (s *Store) ListInvites(ctx context.Context, familyID string) ([]model.Invit
 	return invites, nil
 }
 
+func (s *Store) InviteFamilyAndRole(
+	ctx context.Context,
+	code string,
+) (string, string, error) {
+	var familyID, role string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT family_id, role
+		FROM family_invites
+		WHERE code = ? AND status = 'active'
+		  AND expires_at > UTC_TIMESTAMP(6)
+		  AND used_count < max_uses
+		LIMIT 1`, code,
+	).Scan(&familyID, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("lookup invite family: %w", err)
+	}
+	return familyID, role, nil
+}
+
 func (s *Store) inviteByCode(ctx context.Context, familyID, code string) (*model.Invite, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT i.id, i.code, i.role, i.branch_id, COALESCE(b.name, ''),

@@ -62,6 +62,9 @@ func (a *API) previewImportPackage(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusForbidden, "OWNER_REQUIRED", "only the family owner can import data")
 		return
 	}
+	if !a.requireBillingFeature(w, r, principal.Family.ID, "migrationService") {
+		return
+	}
 	var payload previewImportPackagePayload
 	if err := decodeJSON(w, r, &payload); err != nil {
 		writeProblem(w, r, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -90,6 +93,9 @@ func (a *API) importPackage(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusForbidden, "OWNER_REQUIRED", "only the family owner can import data")
 		return
 	}
+	if !a.requireBillingFeature(w, r, principal.Family.ID, "migrationService") {
+		return
+	}
 	var payload importPackagePayload
 	if err := decodeJSON(w, r, &payload); err != nil {
 		writeProblem(w, r, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -109,6 +115,14 @@ func (a *API) importPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	if payload.ParentID != "" && payload.ParentRole != "father" && payload.ParentRole != "mother" {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "INVALID_PARENT", "parentRole must be father or mother")
+		return
+	}
+	preview, err := a.Store.PreviewImportPackage(r.Context(), payload.Code)
+	if err != nil {
+		a.writeAccessError(w, r, err)
+		return
+	}
+	if !a.ensurePeopleCapacity(w, r, principal.Family.ID, preview.PersonCount) {
 		return
 	}
 	result, err := a.Store.ImportPackage(
