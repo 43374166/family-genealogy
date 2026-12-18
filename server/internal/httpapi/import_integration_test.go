@@ -90,6 +90,21 @@ func TestImportPackage(t *testing.T) {
 	if target.Family.ID == "" {
 		t.Fatal("target family id missing")
 	}
+	// Package migration is a Pro entitlement. Activate it on the new target
+	// family just as a real Pro purchase would before exercising the import.
+	if _, err := db.DB.Exec(`
+		INSERT INTO family_subscriptions
+			(family_id, plan_code, status, started_at, expires_at)
+		VALUES (?, 'pro', 'active', UTC_TIMESTAMP(6),
+		        DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 YEAR))
+		ON DUPLICATE KEY UPDATE
+			plan_code = 'pro',
+			status = 'active',
+			expires_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 YEAR)`,
+		target.Family.ID,
+	); err != nil {
+		t.Fatalf("activate target migration entitlement: %v", err)
+	}
 
 	response = doJSON(t, http.DefaultClient, http.MethodGet,
 		server.URL+"/api/v1/branches", "", owner.Token)

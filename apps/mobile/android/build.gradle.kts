@@ -1,16 +1,21 @@
+val preferChinaMirrors = System.getenv("CI") != "true"
+
 allprojects {
     repositories {
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/central") }
+        if (preferChinaMirrors) {
+            maven { url = uri("https://maven.aliyun.com/repository/google") }
+            maven { url = uri("https://maven.aliyun.com/repository/central") }
+        }
         google()
         mavenCentral()
         // The Tsinghua Flutter mirror does not currently host the engine AARs
-        // for this Flutter version. Prefer the Flutter China mirror, then the
-        // official read-only repository, without changing the SDK mirror for
-        // other Flutter artifacts.
-        maven {
-            url = uri("https://storage.flutter-io.cn/download.flutter.io")
-            content { includeGroup("io.flutter") }
+        // for this Flutter version. Local builds try the Flutter China mirror
+        // first; GitHub Actions skips it and uses the official repository.
+        if (preferChinaMirrors) {
+            maven {
+                url = uri("https://storage.flutter-io.cn/download.flutter.io")
+                content { includeGroup("io.flutter") }
+            }
         }
         maven {
             url = uri("https://storage.googleapis.com/download.flutter.io")

@@ -45,6 +45,10 @@ type edgeSeed struct {
 	Role     string
 }
 
+type sqlExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
 func main() {
 	dsn := os.Getenv("DATABASE_DSN")
 	if dsn == "" {
@@ -64,6 +68,9 @@ func main() {
 		log.Fatalf("check demo family: %v", err)
 	}
 	if existing > 0 {
+		if err := ensureDemoSubscription(ctx, db); err != nil {
+			log.Fatalf("ensure demo subscription: %v", err)
+		}
 		fmt.Println("demo data already present; nothing to do")
 		return
 	}
@@ -86,6 +93,9 @@ func main() {
 		demoFamilyID,
 	); err != nil {
 		log.Fatalf("insert family: %v", err)
+	}
+	if err := ensureDemoSubscription(ctx, tx); err != nil {
+		log.Fatalf("insert demo subscription: %v", err)
 	}
 
 	branches := []branchSeed{
@@ -245,4 +255,20 @@ func main() {
 	}
 	fmt.Println("demo data seeded")
 	fmt.Println("login: linglei / Demo#2026")
+}
+
+func ensureDemoSubscription(ctx context.Context, exec sqlExecutor) error {
+	_, err := exec.ExecContext(ctx, `
+		INSERT INTO family_subscriptions
+			(family_id, plan_code, status, started_at, expires_at)
+		VALUES (?, 'pro', 'active', UTC_TIMESTAMP(6),
+		        DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 YEAR))
+		ON DUPLICATE KEY UPDATE
+			plan_code = 'pro',
+			status = 'active',
+			expires_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 YEAR),
+			updated_at = CURRENT_TIMESTAMP(6)`,
+		demoFamilyID,
+	)
+	return err
 }
