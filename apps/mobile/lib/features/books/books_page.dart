@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -427,6 +428,16 @@ class _BooksPageState extends State<BooksPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openPcBooks() async {
+    final uri = Uri.parse('https://family.fishdream.xyz/books');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('无法打开浏览器，请访问 family.fishdream.xyz/books')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
@@ -451,6 +462,14 @@ class _BooksPageState extends State<BooksPage> {
                   HeaderIconButton(icon: Icons.add_rounded, onTap: _createBook),
               ],
             ),
+            if (allowed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _PcWritingHint(onTap: _openPcBooks),
+                ),
+              ),
             Expanded(
               child: !allowed
                   ? _BooksMembershipGate(onOpenMembership: _openMembership)
@@ -514,6 +533,65 @@ class _BooksPageState extends State<BooksPage> {
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PcWritingHint extends StatelessWidget {
+  const _PcWritingHint({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceWarm,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: const Color(0xFFE6DDC7)),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.desktop_windows_outlined,
+                size: 15,
+                color: Color(0xFF8D6531),
+              ),
+              SizedBox(width: 6),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PC 网站书写谱书更方便',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF5D4B30),
+                    ),
+                  ),
+                  Text(
+                    '大屏编辑、排版和导出 · family.fishdream.xyz/books',
+                    style: TextStyle(fontSize: 8, color: AppColors.inkMuted),
+                  ),
+                ],
+              ),
+              SizedBox(width: 5),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 12,
+                color: AppColors.inkMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );

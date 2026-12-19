@@ -210,11 +210,6 @@ class _HomePageState extends State<HomePage> {
                         onStories: () => _open(context, const StoriesPage()),
                       ),
                       const SizedBox(height: 14),
-                      _BooksEntry(
-                        enabled: session.hasFeature('bookDesign'),
-                        onTap: () => _open(context, const BooksPage()),
-                      ),
-                      const SizedBox(height: 14),
                       AnniversarySection(
                         items: _anniversaries,
                         loading: _anniversaryLoading,
@@ -222,6 +217,11 @@ class _HomePageState extends State<HomePage> {
                           context,
                           AnniversariesPage(items: _anniversaries),
                         ),
+                      ),
+                      const SizedBox(height: 14),
+                      _BooksEntry(
+                        enabled: session.hasFeature('bookDesign'),
+                        onTap: () => _open(context, const BooksPage()),
                       ),
                       const SizedBox(height: 14),
                       _LatestActivity(

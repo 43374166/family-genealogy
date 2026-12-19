@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -171,9 +172,15 @@ class TreePageState extends State<TreePage>
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      backgroundColor: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
       builder: (context) => SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,9 +193,15 @@ class TreePageState extends State<TreePage>
                 ),
               ),
               ListTile(
+                leading: const Icon(Icons.save_alt_rounded),
+                title: const Text('保存 PNG 到相册'),
+                subtitle: const Text('保留高清原图，可随时在手机相册中查看'),
+                onTap: () => Navigator.pop(context, 'album'),
+              ),
+              ListTile(
                 leading: const Icon(Icons.image_outlined),
                 title: const Text('分享高清 PNG'),
-                subtitle: const Text('适合微信查看、保存或交给文印店'),
+                subtitle: const Text('通过微信、文件或其他应用发送'),
                 onTap: () => Navigator.pop(context, 'png'),
               ),
               ListTile(
@@ -218,6 +231,14 @@ class TreePageState extends State<TreePage>
       final filename =
           '${_safeFilename(familyName)}-${isNetwork ? '人物关系网' : '族谱'}';
       switch (action) {
+        case 'album':
+          await _savePngToAlbum(capture.bytes, filename);
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('高清 PNG 已保存到系统相册')));
+          }
+          break;
         case 'png':
           final directory = await getTemporaryDirectory();
           final file = File('${directory.path}/$filename.png');
@@ -243,12 +264,32 @@ class TreePageState extends State<TreePage>
       }
     } catch (error) {
       if (mounted) {
+        final message = error is StateError ? error.message : '$error';
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('导出失败：$error')));
+        ).showSnackBar(SnackBar(content: Text('导出失败：$message')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _savePngToAlbum(Uint8List bytes, String name) async {
+    try {
+      var granted = await Gal.hasAccess();
+      if (!granted) granted = await Gal.requestAccess();
+      if (!granted) {
+        throw StateError('未获得相册权限，请在系统设置中允许“家族族谱”访问照片');
+      }
+      await Gal.putImageBytes(bytes, name: name);
+    } on GalException catch (error) {
+      final message = switch (error.type) {
+        GalExceptionType.accessDenied => '没有相册写入权限，请在系统设置中开启',
+        GalExceptionType.notEnoughSpace => '手机存储空间不足，无法保存图片',
+        GalExceptionType.notSupportedFormat => '当前设备不支持保存该图片格式',
+        GalExceptionType.unexpected => '系统相册保存失败，请稍后重试',
+      };
+      throw StateError(message);
     }
   }
 
@@ -649,6 +690,7 @@ class TreePageState extends State<TreePage>
         duration: const Duration(milliseconds: 220),
         opacity: dimmed ? 0.28 : 1,
         child: Stack(
+          fit: StackFit.expand,
           clipBehavior: Clip.none,
           children: [
             _PersonNode(
@@ -1374,15 +1416,15 @@ class _TreeLinesPainter extends CustomPainter {
     }
 
     final coupleLine = Paint()
-      ..color = AppColors.cinnabar.withValues(alpha: 0.25)
+      ..color = AppColors.cinnabar.withValues(alpha: 0.78)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
     final coupleOuter = Paint()
-      ..color = AppColors.cinnabar.withValues(alpha: 0.14)
+      ..color = AppColors.cinnabar.withValues(alpha: 0.24)
       ..style = PaintingStyle.fill;
     final coupleDot = Paint()
-      ..color = AppColors.cinnabar.withValues(alpha: 0.58)
+      ..color = AppColors.cinnabar
       ..style = PaintingStyle.fill;
     for (final link in coupleLinks) {
       canvas.drawLine(link.from, link.to, coupleLine);
@@ -1390,8 +1432,8 @@ class _TreeLinesPainter extends CustomPainter {
         (link.from.dx + link.to.dx) / 2,
         (link.from.dy + link.to.dy) / 2,
       );
-      canvas.drawCircle(center, 4.4, coupleOuter);
-      canvas.drawCircle(center, 2.2, coupleDot);
+      canvas.drawCircle(center, 5.4, coupleOuter);
+      canvas.drawCircle(center, 2.8, coupleDot);
     }
   }
 

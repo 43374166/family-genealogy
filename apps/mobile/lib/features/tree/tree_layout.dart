@@ -118,7 +118,7 @@ class _TreeLayoutBuilder {
   static const double _top = 28;
   static const double _right = 28;
   static const double _bottom = 30;
-  static const double _memberGap = 14;
+  static const double _memberGap = 18;
   static const double _childGap = 30;
   static const double _familyGap = 92;
   static const double _generationGap = 78;
